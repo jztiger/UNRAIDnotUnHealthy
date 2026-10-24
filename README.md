@@ -151,6 +151,7 @@ Key settings the template ships with:
 
 - Required host bind mounts (read-only): `/mnt`, `/boot`, `/proc`, `/sys`, `/var/lib/docker/image`, `/var/run/docker.sock`, `/var/log`. Read-write `/dev` for SMART + IPMI.
 - **Never bind the host root (`/`) or the whole `/var/lib/docker`.** Both contain Docker's data root, so Docker gives them `rslave` propagation and this container's setup mounts leak into the host mount namespace; every container recreated afterwards (e.g. by CA Auto Update) then fails in runc with `error jailing process inside rootfs ... /sys ... invalid argument`. `tests/test_unraid_template.py` enforces this.
+- Extra Parameters must keep `--cgroupns=host`. Unraid 7 runs cgroup v2, where Docker's default private cgroup namespace hides every other container from cAdvisor, leaving the Containers dashboard empty. Add `--runtime=nvidia` next to it for GPU metrics.
 
 Since the image is published to a private GHCR package, Unraid needs `docker login ghcr.io` once with a PAT that has `read:packages` scope. Persist by saving `/root/.docker/config.json` to `/boot/config/docker-auth/` and restoring it via `/boot/config/go` (Unraid's `/root` is tmpfs).
 

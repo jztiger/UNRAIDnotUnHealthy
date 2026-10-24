@@ -10,12 +10,15 @@
 # /host/proc/1/mounts: statfs() on an unbound path would silently report the
 # container's own filesystem under that host mountpoint name. Keep the
 # exclude list in step with the "Host /mnt" / "Host /boot" template entries.
+# --no-collector.os: it reads <rootfs>/etc/os-release, which is not bound any
+# more; nothing consumes node_os_info.
 exec s6-setuidgid unhealthy /usr/local/bin/node_exporter \
   --web.listen-address=127.0.0.1:9100 \
   --path.rootfs=/rootfs \
   --path.procfs=/host/proc \
   --path.sysfs=/host/sys \
   --no-collector.mdadm \
+  --no-collector.os \
   --collector.textfile \
   --collector.textfile.directory=/run/node_exporter/textfile \
   --collector.filesystem.mount-points-exclude='^(/|/mnt|/(dev|etc|hugetlbfs|lib|proc|run|sys|tmp|usr|var)(/.*)?)$' \

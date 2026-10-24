@@ -88,6 +88,13 @@ def test_data_block_matches_path_configs():
     assert _data_volumes(root) == _config_paths(root)
 
 
+def test_extra_params_share_host_cgroup_namespace():
+    """cgroup v2 (Unraid 7 default): with a private cgroup namespace cAdvisor only
+    sees the root cgroup, so every per-container panel is empty."""
+    extra = (_template().findtext("ExtraParams") or "").split()
+    assert "--cgroupns=host" in extra
+
+
 def _node_exporter_exclude_regex():
     text = NODE_EXPORTER_RUN.read_text()
     m = re.search(r"--collector\.filesystem\.mount-points-exclude='([^']+)'", text)

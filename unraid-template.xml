@@ -13,7 +13,7 @@
   <WebUI>http://[IP]:[PORT:3000]/</WebUI>
   <TemplateURL>https://raw.githubusercontent.com/jztiger/UNRAIDnotUnHealthy/main/unraid-template.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/jztiger/UNRAIDnotUnHealthy/main/icon.png</Icon>
-  <ExtraParams></ExtraParams>
+  <ExtraParams>--cgroupns=host</ExtraParams>
   <PostArgs/>
   <CPUset/>
   <DateInstalled/>
@@ -23,7 +23,9 @@
 
 Required mounts are pre-configured below. The IPMI and NVIDIA exporters auto-detect their hardware — if absent, those exporters quietly idle and the matching dashboard panels show "no data" (harmless).
 
-To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtime=nvidia` plus `NVIDIA_VISIBLE_DEVICES=all` in Extra Parameters.</Description>
+Keep `--cgroupns=host` in Extra Parameters: Unraid 7 runs cgroup v2, where a container's private cgroup namespace hides every other container from cAdvisor and the Containers dashboard stays empty.
+
+To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtime=nvidia` plus `NVIDIA_VISIBLE_DEVICES=all` in Extra Parameters (keep `--cgroupns=host`).</Description>
 
   <Networking>
     <Mode>bridge</Mode>

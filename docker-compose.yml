@@ -25,6 +25,10 @@ services:
     # alone isn't enough on Unraid's kernel — privileged is the standard
     # pattern for hardware-monitoring containers (scrutiny, etc.).
     privileged: true
+    # cgroup v2 hosts: a private cgroup namespace hides every other container
+    # from cAdvisor (only the root cgroup is visible). Same as the template's
+    # `--cgroupns=host` Extra Parameter.
+    cgroup: host
     ports:
       - "3000:3000"
     environment:
