@@ -1,6 +1,14 @@
 #!/command/with-contenv bash
+# -disable_metrics: upstream's default set (tcp/udp/process/... are expensive)
+# plus `disk`. The per-container disk-usage walk needs /var/lib/docker/containers
+# and the storage driver's layer dirs, which are no longer bound: only
+# /var/lib/docker/image is (read-only, under /rootfs) so cAdvisor can resolve
+# rw-layer IDs at all. Binding the whole /var/lib/docker leaked mounts into the
+# host namespace (see tests/test_unraid_template.py). `diskIO` — block
+# read/write counters from cgroups — stays enabled.
 exec /usr/local/bin/cadvisor \
   -listen_ip=127.0.0.1 \
   -port=8080 \
   -docker_only=true \
-  -store_container_labels=false
+  -store_container_labels=false \
+  -disable_metrics=advtcp,cpu_topology,cpuset,disk,hugetlb,memory_numa,process,referenced_memory,resctrl,sched,tcp,udp

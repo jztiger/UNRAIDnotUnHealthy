@@ -48,14 +48,20 @@ services:
       ACINFINITY_EMAIL: ${ACINFINITY_EMAIL:-}
       ACINFINITY_PASSWORD: ${ACINFINITY_PASSWORD:-}
     volumes:
-      - /:/rootfs:ro
+      # Never bind / or the whole /var/lib/docker: both contain Docker's data
+      # root and leak this container's mounts into the host namespace (breaks
+      # runc for every container recreated afterwards). Only the subpaths the
+      # exporters actually read go under /rootfs.
+      - /mnt:/rootfs/mnt:ro
+      - /boot:/rootfs/boot:ro
+      - /proc:/rootfs/proc:ro
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
-      # cadvisor needs /sys (cgroups) and /var/lib/docker (container
-      # metadata) at their canonical paths to emit per-container metrics.
-      # Without these it only sees the host root cgroup (id="/").
+      # cadvisor needs /sys (cgroups) at its canonical path plus Docker's
+      # layer metadata (image/<driver>/layerdb/mounts) under /rootfs to map
+      # containers to rw layers. Without these it only sees the root cgroup.
       - /sys:/sys:ro
-      - /var/lib/docker:/var/lib/docker:ro
+      - /var/lib/docker/image:/rootfs/var/lib/docker/image:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - /var/log:/host/var/log:ro
       - /dev:/dev

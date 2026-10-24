@@ -42,11 +42,13 @@ Raspberry Pi closet collector can push UP-Sense metrics (see **Closet collector
 
 | Host path           | Container path           | Why                                   |
 | ------------------- | ------------------------ | ------------------------------------- |
-| `/`                 | `/rootfs` (ro)           | node_exporter filesystem stats        |
+| `/mnt`              | `/rootfs/mnt` (ro)       | node_exporter filesystem stats (array, pools, /mnt/user) |
+| `/boot`             | `/rootfs/boot` (ro)      | node_exporter filesystem stats (flash) |
+| `/proc`             | `/rootfs/proc` (ro)      | cAdvisor — per-container network counters (`/rootfs/proc/PID/net/dev`) |
 | `/proc`             | `/host/proc` (ro)        | node_exporter / cadvisor              |
 | `/sys`              | `/host/sys` (ro)         | node_exporter / cadvisor              |
 | `/sys`              | `/sys` (ro)              | cAdvisor — per-container cgroup enumeration |
-| `/var/lib/docker`   | `/var/lib/docker` (ro)   | cAdvisor — container metadata join |
+| `/var/lib/docker/image` | `/rootfs/var/lib/docker/image` (ro) | cAdvisor — container → rw-layer lookup. **Only this subdir**, never the whole `/var/lib/docker` (see below) |
 | `/var/run/docker.sock` | `/var/run/docker.sock` (ro) | cadvisor + Alloy — container metadata + log streams |
 | `/var/log`          | `/host/var/log` (ro)     | Alloy — syslog / messages / kern.log  |
 | `/dev`              | `/dev`                   | smartctl_exporter — disk SMART        |
@@ -147,7 +149,8 @@ Key settings the template ships with:
 
   Putting the growing TSDBs on `appdb` (array share) instead of `appdata` (cache pool) keeps the cache from filling over time. Override any of these in the Edit form if your share layout differs.
 
-- Required host bind mounts (read-only): `/`, `/proc`, `/sys`, `/var/lib/docker`, `/var/run/docker.sock`, `/var/log`. Read-write `/dev` for SMART + IPMI.
+- Required host bind mounts (read-only): `/mnt`, `/boot`, `/proc`, `/sys`, `/var/lib/docker/image`, `/var/run/docker.sock`, `/var/log`. Read-write `/dev` for SMART + IPMI.
+- **Never bind the host root (`/`) or the whole `/var/lib/docker`.** Both contain Docker's data root, so Docker gives them `rslave` propagation and this container's setup mounts leak into the host mount namespace; every container recreated afterwards (e.g. by CA Auto Update) then fails in runc with `error jailing process inside rootfs ... /sys ... invalid argument`. `tests/test_unraid_template.py` enforces this.
 
 Since the image is published to a private GHCR package, Unraid needs `docker login ghcr.io` once with a PAT that has `read:packages` scope. Persist by saving `/root/.docker/config.json` to `/boot/config/docker-auth/` and restoring it via `/boot/config/go` (Unraid's `/root` is tmpfs).
 

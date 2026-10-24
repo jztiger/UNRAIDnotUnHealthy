@@ -2,6 +2,14 @@
 # --no-collector.mdadm: Unraid's /proc/mdstat is its own format
 # (sbName=...) not the standard md kernel layout, so the upstream
 # parser fatals every scrape. Drop the collector.
+#
+# /rootfs is NOT the whole host root (binding / leaked mounts into the host
+# namespace and broke starting other containers; see
+# tests/test_unraid_template.py). Only /boot and /mnt are bound under it, so
+# the filesystem collector must skip every other mountpoint it sees in
+# /host/proc/1/mounts: statfs() on an unbound path would silently report the
+# container's own filesystem under that host mountpoint name. Keep the
+# exclude list in step with the "Host /mnt" / "Host /boot" template entries.
 exec s6-setuidgid unhealthy /usr/local/bin/node_exporter \
   --web.listen-address=127.0.0.1:9100 \
   --path.rootfs=/rootfs \
@@ -10,5 +18,5 @@ exec s6-setuidgid unhealthy /usr/local/bin/node_exporter \
   --no-collector.mdadm \
   --collector.textfile \
   --collector.textfile.directory=/run/node_exporter/textfile \
-  --collector.filesystem.mount-points-exclude='^/(dev|proc|sys|run|var/lib/docker/.+|rootfs/(dev|proc|sys|run))($|/)' \
+  --collector.filesystem.mount-points-exclude='^(/|/mnt|/(dev|etc|hugetlbfs|lib|proc|run|sys|tmp|usr|var)(/.*)?)$' \
   --collector.filesystem.fs-types-exclude='^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tracefs)$'

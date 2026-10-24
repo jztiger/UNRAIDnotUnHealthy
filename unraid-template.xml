@@ -58,8 +58,18 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
       <Mode>ro</Mode>
     </Volume>
     <Volume>
-      <HostDir>/</HostDir>
-      <ContainerDir>/rootfs</ContainerDir>
+      <HostDir>/proc</HostDir>
+      <ContainerDir>/rootfs/proc</ContainerDir>
+      <Mode>ro</Mode>
+    </Volume>
+    <Volume>
+      <HostDir>/mnt</HostDir>
+      <ContainerDir>/rootfs/mnt</ContainerDir>
+      <Mode>ro</Mode>
+    </Volume>
+    <Volume>
+      <HostDir>/boot</HostDir>
+      <ContainerDir>/rootfs/boot</ContainerDir>
       <Mode>ro</Mode>
     </Volume>
     <Volume>
@@ -78,8 +88,8 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
       <Mode>ro</Mode>
     </Volume>
     <Volume>
-      <HostDir>/var/lib/docker</HostDir>
-      <ContainerDir>/var/lib/docker</ContainerDir>
+      <HostDir>/var/lib/docker/image</HostDir>
+      <ContainerDir>/rootfs/var/lib/docker/image</ContainerDir>
       <Mode>ro</Mode>
     </Volume>
     <Volume>
@@ -184,7 +194,9 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
 
   <Config Name="Grafana Provisioning (git)" Target="/etc/grafana/provisioning" Default="/mnt/user/appdb/unraidnotunhealthy/config-repo/grafana/provisioning" Mode="ro" Description="Datasource + dashboard-provider YAML from the host git checkout (read-only). Datasource changes need a grafana restart (s6-svc -r), not a recreate." Type="Path" Display="advanced" Required="false" Mask="false">/mnt/user/appdb/unraidnotunhealthy/config-repo/grafana/provisioning</Config>
 
-  <Config Name="Host /" Target="/rootfs" Default="/" Mode="ro" Description="Host root for node_exporter filesystem stats." Type="Path" Display="advanced" Required="true" Mask="false">/</Config>
+  <Config Name="Host /proc (cAdvisor)" Target="/rootfs/proc" Default="/proc" Mode="ro" Description="Host /proc under /rootfs. cAdvisor treats an existing /rootfs/proc as 'running inside a container' and reads per-container network counters from /rootfs/proc/PID/net/dev. Do NOT replace these /rootfs entries with a bind of the whole host root: binding / (or /var/lib/docker) leaks mounts into the host namespace and later breaks starting other containers (runc 'error jailing process')." Type="Path" Display="advanced" Required="true" Mask="false">/proc</Config>
+  <Config Name="Host /mnt" Target="/rootfs/mnt" Default="/mnt" Mode="ro" Description="Host /mnt (array disks, pools, /mnt/user) for node_exporter filesystem usage." Type="Path" Display="advanced" Required="true" Mask="false">/mnt</Config>
+  <Config Name="Host /boot" Target="/rootfs/boot" Default="/boot" Mode="ro" Description="Unraid flash drive for node_exporter filesystem usage." Type="Path" Display="advanced" Required="true" Mask="false">/boot</Config>
 
   <Config Name="Host /proc" Target="/host/proc" Default="/proc" Mode="ro" Description="Host /proc for node_exporter and cadvisor." Type="Path" Display="advanced" Required="true" Mask="false">/proc</Config>
 
@@ -192,7 +204,7 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
 
   <Config Name="Host /sys (canonical)" Target="/sys" Default="/sys" Mode="ro" Description="Required by cAdvisor to enumerate per-container cgroups. Distinct from the /host/sys mount used by node_exporter." Type="Path" Display="advanced" Required="true" Mask="false">/sys</Config>
 
-  <Config Name="Docker State Dir" Target="/var/lib/docker" Default="/var/lib/docker" Mode="ro" Description="Read-only access to Docker's state dir so cAdvisor can join cgroup IDs to container names." Type="Path" Display="advanced" Required="true" Mask="false">/var/lib/docker</Config>
+  <Config Name="Docker Layer Metadata" Target="/rootfs/var/lib/docker/image" Default="/var/lib/docker/image" Mode="ro" Description="Read-only Docker layer metadata (image/DRIVER/layerdb/mounts) so cAdvisor can resolve each container's read-write layer. Deliberately only this subdirectory: binding the whole /var/lib/docker includes this container's own rootfs and leaks mounts into the host namespace." Type="Path" Display="advanced" Required="true" Mask="false">/var/lib/docker/image</Config>
 
   <Config Name="Docker Socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="ro" Description="Read-only docker.sock for cAdvisor container metadata + Alloy log streams." Type="Path" Display="advanced" Required="true" Mask="false">/var/run/docker.sock</Config>
 
@@ -201,6 +213,7 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
   <Config Name="Host /var/log" Target="/host/var/log" Default="/var/log" Mode="ro" Description="Read-only mount of host /var/log. Alloy tails syslog/messages/kern.log from here for the Logs dashboard." Type="Path" Display="advanced" Required="true" Mask="false">/var/log</Config>
 
   <Config Name="Loki TSDB" Target="/var/lib/loki" Default="/mnt/user/logs/unraidnotunhealthy" Mode="rw" Description="Loki log storage. Defaults to /mnt/user/logs (array-backed) — logs grow with retention." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/logs/unraidnotunhealthy</Config>
+  <Config Name="Plex Snapshot" Target="/var/lib/grafana/plex_data" Default="/mnt/user/plexmedia/dbexport" Mode="rw" Description="Optional: directory holding the plex/tautulli/tdarr *_snapshot.db files written by the plex_media_analysis User Script. Panels that read them show 'no data' if the files are absent." Type="Path" Display="advanced" Required="false" Mask="false">/mnt/user/plexmedia/dbexport</Config>
 
   <Config Name="Timezone" Target="TZ" Default="UTC" Mode="" Description="IANA timezone (e.g. America/Los_Angeles)." Type="Variable" Display="always" Required="false" Mask="false">UTC</Config>
 
