@@ -178,6 +178,176 @@
         } }
       ],
       "options": { "showHeader": true }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "AT&T path — hop by hop",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "text",
+      "title": "",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 3
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Where did it break?** Each row pings one router along AT&T's path, from the BGW outward (bottom row = the internet anchors). During an outage, the **first row that turns red** is where the path broke: hop 1 (the BGW) still green but hop 2+ red means **AT&T's access side** (fiber, OLT or BNG); hops 2–3 green but 4–5 red means **AT&T core routing**; every hop green with only the anchors red means the break is **beyond AT&T**. Routers rate-limit pings aimed at themselves, so one hop briefly going orange alone is noise. Hop IPs come from a 2026-11-21 traceroute (job `icmp_att_path` in prometheus.yml)."
+      }
+    },
+    {
+      "id": 12,
+      "type": "state-timeline",
+      "title": "Reachability by hop (% of pings answered)",
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "unhealthy-prom"
+      },
+      "interval": "10s",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "unhealthy-prom"
+          },
+          "expr": "avg_over_time(probe_success{job=\"icmp_att_path\"}[$__interval])",
+          "legendFormat": "{{hop}}. {{hop_name}} ({{target}})"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "unhealthy-prom"
+          },
+          "expr": "avg_over_time(max(probe_success{job=\"icmp_probe\", target=~\"1.1.1.1|8.8.8.8|9.9.9.9\"})[$__interval:5s])",
+          "legendFormat": "6. Internet (any anchor)"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "sortBy",
+          "options": {}
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "rowHeight": 0.85,
+        "alignValue": "left",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "RTT by hop",
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "unhealthy-prom"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "unhealthy-prom"
+          },
+          "expr": "probe_icmp_duration_seconds{job=\"icmp_att_path\", phase=\"rtt\"} and on(target) probe_success{job=\"icmp_att_path\"} == 1",
+          "legendFormat": "{{hop}}. {{hop_name}} ({{target}})"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "p95",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
     }
   ]
 }

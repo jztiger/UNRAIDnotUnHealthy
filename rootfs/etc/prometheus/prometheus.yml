@@ -111,6 +111,43 @@ scrape_configs:
       - target_label: __address__
         replacement: 127.0.0.1:9115
 
+  # ---- AT&T path, hop by hop ----
+  # Same 5s ICMP probe as icmp_probe, but walking AT&T's path outward from the
+  # BGW (hops from `traceroute -I -n 1.1.1.1` on Unraid, 2026-11-21; 1.1.1.1
+  # and 8.8.8.8 share hops 1-5 before diverging). When the internet anchors go
+  # dark, the first hop that ALSO goes dark is where the path broke:
+  #   BGW up, hop 2+ down       -> AT&T access side (fiber / OLT / BNG)
+  #   hops 2-3 up, 4-5 down     -> AT&T regional/core routing
+  #   all hops up, anchors down -> beyond AT&T's backbone
+  # Routers rate-limit ICMP aimed at themselves, so a lone blip on one hop is
+  # noise; only sustained or correlated failures count. Hop IPs can change when
+  # AT&T re-routes — re-run the traceroute and update these if a hop goes
+  # permanently dark while traffic still flows.
+  - job_name: icmp_att_path
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    metrics_path: /probe
+    params:
+      module: [icmp_v4]
+    static_configs:
+      - targets: ['192.168.1.254']
+        labels: {hop: '1', hop_name: 'BGW620 LAN side'}
+      - targets: ['99.74.20.1']
+        labels: {hop: '2', hop_name: 'AT&T WAN gateway'}
+      - targets: ['45.31.184.1']
+        labels: {hop: '3', hop_name: 'AT&T first router'}
+      - targets: ['99.173.218.128']
+        labels: {hop: '4', hop_name: 'AT&T regional'}
+      - targets: ['32.122.34.2']
+        labels: {hop: '5', hop_name: 'AT&T backbone'}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: target
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
   # APC UPS over Modbus TCP. The ups-modbus-exporter sidecar polls the UPS at
   # UPS_MODBUS_HOST:502 and exposes load / output+input voltage / battery /
   # runtime. Reports apcups_scrape_success=0 when the UPS is unreachable so the
