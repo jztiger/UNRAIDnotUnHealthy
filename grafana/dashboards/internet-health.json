@@ -229,7 +229,7 @@
             "type": "prometheus",
             "uid": "unhealthy-prom"
           },
-          "expr": "avg_over_time(probe_success{job=\"icmp_att_path\"}[$__interval])",
+          "expr": "avg_over_time(probe_success{job=\"icmp_att_path\", target!=\"32.122.34.2\"}[$__interval])",
           "legendFormat": "{{hop}}. {{hop_name}} ({{target}})"
         },
         {
