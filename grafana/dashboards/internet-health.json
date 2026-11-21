@@ -204,7 +204,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**Where did it break?** Each row pings one router along AT&T's path, from the BGW outward (bottom row = the internet anchors). During an outage, the **first row that turns red** is where the path broke: hop 1 (the BGW) still green but hop 2+ red means **AT&T's access side** (fiber, OLT or BNG); hops 2–3 green but 4–5 red means **AT&T core routing**; every hop green with only the anchors red means the break is **beyond AT&T**. Routers rate-limit pings aimed at themselves, so one hop briefly going orange alone is noise. Hop IPs come from a 2026-11-21 traceroute (job `icmp_att_path` in prometheus.yml)."
+        "content": "**Where did it break?** Each row pings one router along AT&T's path, from the BGW outward (bottom row = the internet anchors). During an outage, the **first row that turns red** is where the path broke: hop 1 (the BGW) still green but hop 2+ red means **AT&T's access side** (fiber, OLT or BNG); hops 2–3 green but 4+ red means **AT&T regional routing**; hop 4 green but both hop-5 rows red means **AT&T's backbone** (its 32.x routers refuse pings, so hop 5 is the first Cloudflare/Google router past AT&T); every hop green with only the anchors red means the break is **beyond AT&T**. Routers rate-limit pings aimed at themselves, so one hop briefly going orange alone is noise. Hop IPs come from a 2026-11-21 traceroute (job `icmp_att_path` in prometheus.yml)."
       }
     },
     {
