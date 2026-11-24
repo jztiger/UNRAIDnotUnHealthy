@@ -4,12 +4,16 @@
 
 Used to detect conntrack pressure on the BGW (e.g. heavy Usenet pulls
 opening many concurrent connections). The page requires admin auth, so
-the operator must set BGW_DEVICE_ACCESS_CODE in the environment — if
-unset, the service stays alive but reports scrape_success=0 so the lack
+the operator must set BGW_DEVICE_ACCESS_CODE in the environment (or
+BGW_DEVICE_ACCESS_CODE_B64, base64 of the code, which wins if set — Unraid's
+template engine strips "<...>" from variable values, and BGW codes often
+contain "<"). If unset, the service stays alive but reports scrape_success=0 so the lack
 of data is visible on the dashboard rather than silent.
 
 Stdlib only.
 """
+import base64
+import binascii
 import hashlib
 import http.cookiejar
 import http.server
@@ -25,6 +29,14 @@ import urllib.request
 
 BGW_HOST = os.environ.get("BGW_HOST", "192.168.1.254")
 BGW_CODE = os.environ.get("BGW_DEVICE_ACCESS_CODE", "").strip()
+_BGW_CODE_B64 = os.environ.get("BGW_DEVICE_ACCESS_CODE_B64", "").strip()
+_B64_ERR = ""
+if _BGW_CODE_B64:
+    try:
+        BGW_CODE = base64.b64decode(_BGW_CODE_B64, validate=True).decode("utf-8").strip()
+    except (binascii.Error, UnicodeDecodeError) as e:
+        BGW_CODE = ""
+        _B64_ERR = f"BGW_DEVICE_ACCESS_CODE_B64 is not valid base64: {e}"
 LISTEN_ADDR = os.environ.get("BGW_NAT_SCRAPER_ADDR", "127.0.0.1")
 LISTEN_PORT = int(os.environ.get("BGW_NAT_SCRAPER_PORT", "9145"))
 POLL_INTERVAL = int(os.environ.get("BGW_NAT_POLL_INTERVAL", "60"))
@@ -106,7 +118,7 @@ def _scrape_loop() -> None:
     while True:
         if not BGW_CODE:
             with _lock:
-                _state["err"] = "BGW_DEVICE_ACCESS_CODE not set"
+                _state["err"] = _B64_ERR or "BGW_DEVICE_ACCESS_CODE not set"
                 _state["ok"] = False
                 _state["last_attempt"] = time.time()
             time.sleep(POLL_INTERVAL)
