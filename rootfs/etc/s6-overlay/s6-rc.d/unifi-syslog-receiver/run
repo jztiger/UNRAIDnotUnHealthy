@@ -1,0 +1,6 @@
+#!/command/with-contenv bash
+# unifi-syslog-receiver — OPT-IN UniFi Dream Wall syslog/CEF listener (UDP 1515).
+# Does nothing (idles, no socket) unless UNIFI_SYSLOG_ENABLED=true AND
+# UNIFI_SYSLOG_ALLOWED_SOURCES is a valid IP/CIDR list. See docs/unifi-syslog.md.
+# Invoked through python3 so it works regardless of the script's mode bits.
+exec s6-setuidgid unhealthy python3 /usr/local/bin/unifi-syslog-receiver

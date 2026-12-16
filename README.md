@@ -112,6 +112,12 @@ If your motherboard exposes IPMI, the exporter uses `freeipmi` against
 `/dev/ipmi0`. If your board lacks IPMI, the exporter logs a warning and
 the IPMI dashboard panels show "no data" — also harmless.
 
+### UniFi Dream Wall syslog / CEF (optional, off by default)
+
+An opt-in UDP/1515 receiver forwards UniFi SIEM (CEF) and syslog to Loki. It needs
+`UNIFI_SYSLOG_ENABLED=true` **and** an explicit `UNIFI_SYSLOG_ALLOWED_SOURCES`
+allowlist, otherwise it opens no socket. See [docs/unifi-syslog.md](docs/unifi-syslog.md).
+
 ## Local development
 
 ```sh

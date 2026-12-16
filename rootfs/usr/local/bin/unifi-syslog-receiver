@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""unifi-syslog-receiver — UDP syslog/CEF receiver for a UniFi Dream Wall.
+
+Separate from bgw-syslog-forwarder (which stays untouched). Opt-in: nothing
+listens unless UNIFI_SYSLOG_ENABLED is true AND UNIFI_SYSLOG_ALLOWED_SOURCES
+holds at least one valid IP/CIDR. A missing/invalid allowlist fails closed:
+the service logs once and idles without binding a socket.
+
+Each accepted datagram becomes ONE Loki log line of compact JSON that keeps the
+raw message, receive time and sender plus whatever could be parsed (CEF header,
+CEF extension, RFC3164/5424 wrapper, firewall key=values). Only bounded labels
+are indexed: host=dreamwall, job=unifi_syslog, format=<fixed set>.
+
+Delivery: receive thread -> bounded queue -> batching sender thread -> Loki
+HTTP push, bounded retry/backoff. When Loki is down the queue fills and NEW
+datagrams are dropped (counted); the receive loop never blocks. There is no
+TLS and no durable queue: UDP is lossy and unauthenticated, so restrict who
+can reach the port at the LAN firewall too (see docs/unifi-syslog.md).
+"""
+import dataclasses
+import ipaddress
+import json
+import os
+import queue
+import re
+import signal
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+
+PREFIX = "UNIFI_SYSLOG_"
+LABELS_BASE = {"host": "dreamwall", "job": "unifi_syslog"}
+SYSLOG_SEVERITY_NAMES = ("emerg", "alert", "crit", "err", "warning", "notice", "info", "debug")
+
+
+def log(msg):
+    print(f"unifi-syslog-receiver: {msg}", file=sys.stderr, flush=True)
+
+
+# --------------------------------------------------------------------------
+# Configuration
+# --------------------------------------------------------------------------
+class ConfigError(ValueError):
+    pass
+
+
+@dataclasses.dataclass
+class Config:
+    enabled: bool = False
+    bind: str = "0.0.0.0"
+    port: int = 1515
+    allowed: tuple = ()
+    loki_url: str = "http://127.0.0.1:3100/loki/api/v1/push"
+    queue_size: int = 2000
+    batch_size: int = 100
+    batch_wait: float = 1.0
+    max_retries: int = 3
+    backoff: float = 0.5
+    backoff_max: float = 8.0
+    http_timeout: float = 5.0
+    stats_interval: float = 60.0
+    flush_timeout: float = 2.0  # keep under the s6 grace period before SIGKILL
+    max_message_bytes: int = 8192  # datagrams are truncated to this before decoding
+
+
+def parse_allowlist(text):
+    """Comma/whitespace separated IPs/CIDRs -> tuple of networks. Raises ConfigError."""
+    entries = [e for e in re.split(r"[,\s]+", (text or "").strip()) if e]
+    if not entries:
+        raise ConfigError("UNIFI_SYSLOG_ALLOWED_SOURCES is empty; an explicit allowlist is required")
+    nets = []
+    for e in entries:
+        try:
+            net = ipaddress.ip_network(e, strict=False)
+        except ValueError:
+            raise ConfigError(f"invalid allowlist entry {e!r}") from None
+        if net.prefixlen == 0:
+            raise ConfigError(f"allowlist entry {e!r} matches every address; be explicit")
+        nets.append(net)
+    return tuple(nets)
+
+
+def normalize_ip(addr):
+    """Sender string -> ip_address; strips %scope, unwraps IPv4-mapped IPv6."""
+    ip = ipaddress.ip_address(str(addr).split("%", 1)[0])
+    if ip.version == 6 and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip
+
+
+def is_allowed(ip, nets):
+    return any(ip.version == n.version and ip in n for n in nets)
+
+
+def _num(env, name, default, typ, lo, hi):
+    raw = env.get(PREFIX + name)
+    if raw is None or str(raw).strip() == "":
+        return default
+    try:
+        val = typ(str(raw).strip())
+    except ValueError:
+        raise ConfigError(f"{PREFIX}{name}={raw!r} is not a valid {typ.__name__}") from None
+    if not lo <= val <= hi:
+        raise ConfigError(f"{PREFIX}{name}={val} out of range {lo}..{hi}")
+    return val
+
+
+def load_config(env=None):
+    """Build a Config from env. Disabled -> Config(enabled=False) without further
+    validation. Enabled with a missing/invalid allowlist or setting -> ConfigError."""
+    env = os.environ if env is None else env
+    flag = str(env.get(PREFIX + "ENABLED", "")).strip().lower()
+    if flag in ("", "0", "false", "no", "off"):
+        return Config(enabled=False)
+    if flag not in ("1", "true", "yes", "on"):
+        raise ConfigError(f"{PREFIX}ENABLED={flag!r} is not a boolean")
+    d = Config()
+    bind = (env.get(PREFIX + "BIND") or d.bind).strip()
+    try:
+        ipaddress.ip_address(bind)
+    except ValueError:
+        raise ConfigError(f"{PREFIX}BIND={bind!r} is not an IP address") from None
+    url = (env.get(PREFIX + "LOKI_URL") or d.loki_url).strip()
+    if not re.match(r"https?://", url):
+        raise ConfigError(f"{PREFIX}LOKI_URL must be http(s)")
+    return Config(
+        enabled=True, bind=bind,
+        port=_num(env, "PORT", d.port, int, 1, 65535),
+        allowed=parse_allowlist(env.get(PREFIX + "ALLOWED_SOURCES")),
+        loki_url=url,
+        queue_size=_num(env, "QUEUE_SIZE", d.queue_size, int, 1, 100000),
+        batch_size=_num(env, "BATCH_SIZE", d.batch_size, int, 1, 5000),
+        batch_wait=_num(env, "BATCH_WAIT", d.batch_wait, float, 0.05, 60),
+        max_retries=_num(env, "MAX_RETRIES", d.max_retries, int, 0, 10),
+        backoff=_num(env, "BACKOFF", d.backoff, float, 0.01, 60),
+        backoff_max=_num(env, "BACKOFF_MAX", d.backoff_max, float, 0.01, 300),
+        http_timeout=_num(env, "HTTP_TIMEOUT", d.http_timeout, float, 0.5, 60),
+        stats_interval=_num(env, "STATS_INTERVAL", d.stats_interval, float, 1, 86400),
+        max_message_bytes=_num(env, "MAX_MESSAGE_BYTES", d.max_message_bytes, int, 256, 65535),
+    )
+
+
+# --------------------------------------------------------------------------
+# Parsing
+# --------------------------------------------------------------------------
+PRI_RE = re.compile(r"<(\d{1,3})>")
+RFC5424_RE = re.compile(
+    r"(\d{1,2}) (\S+) (\S+) (\S+) (\S+) (\S+) (-|(?:\[(?:[^\]\\]|\\.)*\])+)(?: (.*))?\Z", re.S)
+RFC3164_RE = re.compile(
+    r"([A-Z][a-z]{2} [ \d]\d \d\d:\d\d:\d\d|\d{4}-\d\d-\d\dT\S+) "
+    r"(?:(?!CEF:\d+\|)(\S+) )?"
+    r"(?:(?!CEF:\d+\|)([^\s:\[]+)(?:\[(\d+)\])?: ?)?(.*)\Z", re.S)
+CEF_RE = re.compile(r"(?<!\S)CEF:(\d+)\|")
+EXT_KEY_RE = re.compile(r"(?:(?<=\s)|^)([A-Za-z0-9_.\[\]-]+)=")
+FW_KV_RE = re.compile(r"\b(SRC|DST|PROTO|SPT|DPT|IN|OUT)=(\S*)")
+FW_RULE_RE = re.compile(r"\[([^\]\s]{1,64})\]")
+_UNESC = {"\\": "\\", "=": "=", "n": "\n", "r": "\r"}
+
+
+def split_cef_header(s):
+    """s starts at 'CEF:'. Returns ([CEF:v, vendor, product, devver, class, name,
+    severity], extension_text) or None if there are fewer than 7 header fields.
+    Header escapes: \\| and \\\\ only."""
+    fields, cur, i, n = [], [], 0, len(s)
+    while i < n and len(fields) < 7:
+        c = s[i]
+        if c == "\\" and i + 1 < n and s[i + 1] in "|\\":
+            cur.append(s[i + 1])
+            i += 2
+            continue
+        if c == "|":
+            fields.append("".join(cur))
+            cur = []
+        else:
+            cur.append(c)
+        i += 1
+    if len(fields) < 7:
+        return None
+    return fields, s[i:]
+
+
+def parse_cef_extension(ext):
+    """key=value pairs; values may contain spaces. A key is a token preceded by
+    whitespace and followed by '='. Values unescape \\\\ \\= \\n \\r in one
+    left-to-right pass (so '\\\\=' is a backslash followed by a literal '=')."""
+    out = {}
+    matches = list(EXT_KEY_RE.finditer(ext))
+    for j, m in enumerate(matches):
+        end = matches[j + 1].start() if j + 1 < len(matches) else len(ext)
+        value = ext[m.end():end].strip()
+        out[m.group(1)] = re.sub(r"\\([\\=nr])", lambda x: _UNESC[x.group(1)], value)
+    return out
+
+
+def parse_message(text):
+    """-> (format_label, fields). Never raises for odd input; unparsed content
+    stays available through the caller-added raw field."""
+    fields = {}
+    wrapped = False
+    wrapper = None
+    body = text.strip("\r\n\x00 ")
+    m = PRI_RE.match(body)
+    if m:
+        wrapped = True
+        pri = int(m.group(1))
+        if pri <= 191:
+            fields["syslog_facility"] = pri >> 3
+            fields["syslog_severity"] = pri & 7
+            fields["syslog_severity_name"] = SYSLOG_SEVERITY_NAMES[pri & 7]
+        body = body[m.end():]
+    m5 = RFC5424_RE.fullmatch(body)
+    if m5:
+        wrapper, wrapped = "rfc5424", True
+        fields.update(syslog_timestamp=m5.group(2), syslog_hostname=m5.group(3),
+                      syslog_app=m5.group(4), syslog_procid=m5.group(5), syslog_msgid=m5.group(6))
+        body = m5.group(8) or ""
+    else:
+        m3 = RFC3164_RE.fullmatch(body)
+        if m3:
+            wrapper, wrapped = "rfc3164", True
+            fields["syslog_timestamp"] = m3.group(1)
+            if m3.group(2):
+                fields["syslog_hostname"] = m3.group(2)
+            if m3.group(3):
+                fields["syslog_app"] = m3.group(3)
+            if m3.group(4):
+                fields["syslog_procid"] = m3.group(4)
+            body = m3.group(5)
+    body = body.strip().lstrip("\ufeff").strip()  # RFC5424 allows a BOM before MSG
+    cm = CEF_RE.search(body)
+    if cm:
+        parsed = split_cef_header(body[cm.start():])
+        if parsed:
+            hdr, ext = parsed
+            fields.update(
+                cef_version=cm.group(1), cef_vendor=hdr[1], cef_product=hdr[2],
+                cef_device_version=hdr[3], cef_class_id=hdr[4], cef_name=hdr[5],
+                cef_severity=hdr[6])  # exactly as received; NOT a syslog severity
+            kv = parse_cef_extension(ext)
+            for src_key, dst_key in (("UNIFIcategory", "unifi_category"),
+                                     ("UNIFIsubCategory", "unifi_subcategory"),
+                                     ("UNIFIhost", "unifi_host"),
+                                     ("src", "src"), ("dst", "dst"), ("msg", "msg")):
+                if src_key in kv:
+                    fields[dst_key] = kv.pop(src_key)
+            if kv:
+                fields["cef_ext"] = kv
+            return ("syslog_cef" if wrapped else "cef"), fields
+        fields["parse_error"] = "malformed_cef_header"
+    fw = {k: v for k, v in FW_KV_RE.findall(body)}
+    if "SRC" in fw or "DST" in fw:
+        for k, v in fw.items():
+            fields["fw_" + k.lower()] = v
+        rm = FW_RULE_RE.match(body)
+        if rm:
+            fields["fw_rule"] = rm.group(1)
+    fields["message"] = body
+    return (wrapper or ("syslog" if wrapped else "raw")), fields
+
+
+def build_record(text, sender, recv_ns, truncated=False):
+    try:
+        fmt, fields = parse_message(text)
+    except Exception as e:  # parser bug must never lose the message
+        fmt, fields = "raw", {"parse_error": f"parser_exception:{type(e).__name__}"}
+    if fields.get("message") == text:
+        del fields["message"]  # identical to raw; do not store twice
+    rec = {
+        "raw": text,
+        "received_at": datetime.fromtimestamp(recv_ns / 1e9, timezone.utc).isoformat(),
+        "received_ns": recv_ns,
+        "sender": str(sender),
+        "parse_format": fmt,  # not "format": would collide with the stream label in LogQL
+    }
+    if truncated:
+        rec["truncated"] = True
+    rec.update(fields)
+    return fmt, json.dumps(rec, separators=(",", ":"))
+
+
+# --------------------------------------------------------------------------
+# Delivery + diagnostics
+# --------------------------------------------------------------------------
+class RetryableError(Exception):
+    pass
+
+
+class PermanentError(Exception):
+    pass
+
+
+def http_post(url, body, timeout):
+    req = urllib.request.Request(url, data=body, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            if resp.status >= 300:
+                raise PermanentError(f"loki returned {resp.status}")
+    except urllib.error.HTTPError as e:
+        msg = f"loki returned {e.code}"
+        if e.code == 429 or e.code >= 500:
+            raise RetryableError(msg) from None
+        raise PermanentError(msg) from None  # 4xx: retrying the same payload cannot help
+    except (urllib.error.URLError, OSError) as e:
+        raise RetryableError(str(e)) from None
+
+
+class RateLimitedLog:
+    def __init__(self, interval=60.0, out=log, clock=time.monotonic):
+        self._interval, self._out, self._clock = interval, out, clock
+        self._state = {}
+        self._lock = threading.Lock()
+
+    def __call__(self, key, msg):
+        now = self._clock()
+        with self._lock:
+            st = self._state.get(key)
+            if st is not None and now - st[0] < self._interval:
+                st[1] += 1
+                return
+            suppressed = st[1] if st else 0
+            self._state[key] = [now, 0]
+        self._out(msg + (f" (+{suppressed} similar suppressed)" if suppressed else ""))
+
+
+COUNTER_NAMES = ("received", "rejected", "queued", "dropped_queue_full", "forwarded",
+                 "forward_errors", "dropped_forward", "dropped_shutdown", "empty")
+
+
+class Receiver:
+    def __init__(self, cfg, post=None, out=log):
+        self.cfg = cfg
+        self._post = post or (lambda body: http_post(cfg.loki_url, body, cfg.http_timeout))
+        self._q = queue.Queue(cfg.queue_size)
+        self._stop = threading.Event()
+        self._recv_done = threading.Event()
+        self._deadline = None
+        self._lock = threading.Lock()
+        self.counters = dict.fromkeys(COUNTER_NAMES, 0)
+        self.rejected_sources = {}  # normalized sender -> count, capped
+        self._rl = RateLimitedLog(out=out)
+        self._out = out
+        self._sock = None
+        self._threads = []
+        self._last_ts = 0
+
+    def _inc(self, name, n=1):
+        with self._lock:
+            self.counters[name] += n
+
+    @property
+    def bound_port(self):
+        return self._sock.getsockname()[1]
+
+    def start(self):
+        ip = ipaddress.ip_address(self.cfg.bind)
+        sock = socket.socket(socket.AF_INET6 if ip.version == 6 else socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            if ip.version == 6:
+                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0 if ip.is_unspecified else 1)
+            sock.bind((self.cfg.bind, self.cfg.port))
+        except OSError:
+            sock.close()
+            raise
+        sock.settimeout(0.5)  # lets the loop notice shutdown
+        self._sock = sock
+        self._threads = [threading.Thread(target=self._recv_loop, name="recv", daemon=True),
+                         threading.Thread(target=self._send_loop, name="send", daemon=True)]
+        for t in self._threads:
+            t.start()
+        self._out(f"listening on UDP {self.cfg.bind}:{self.bound_port}; "
+                  f"{len(self.cfg.allowed)} allowed source network(s); forwarding to {self.cfg.loki_url}")
+
+    def stop(self, timeout=None):
+        timeout = timeout if timeout is not None else self.cfg.flush_timeout + 3
+        self._deadline = time.monotonic() + self.cfg.flush_timeout
+        self._stop.set()
+        for t in self._threads:
+            t.join(timeout)
+        if self._sock:
+            self._sock.close()
+        self._out("stopped; " + self.stats_line())
+
+    def stats_line(self):
+        with self._lock:
+            line = "stats " + " ".join(f"{k}={v}" for k, v in self.counters.items())
+            top = sorted(self.rejected_sources.items(), key=lambda kv: -kv[1])[:5]
+        if top:
+            line += " rejected_sources=" + ",".join(f"{ip}:{n}" for ip, n in top)
+        return line
+
+    # -- receive ----------------------------------------------------------
+    def _recv_loop(self):
+        try:
+            while not self._stop.is_set():
+                try:
+                    data, addr = self._sock.recvfrom(65535)
+                except socket.timeout:
+                    continue
+                except OSError as e:
+                    if self._stop.is_set():
+                        break
+                    self._rl("recv_error", f"recv error: {e}")
+                    self._stop.wait(0.1)
+                    continue
+                self._handle(data, addr[0])
+        finally:
+            self._recv_done.set()
+
+    def _handle(self, data, addr):
+        try:
+            ip = normalize_ip(addr)
+        except ValueError:
+            ip = None
+        if ip is None or not is_allowed(ip, self.cfg.allowed):
+            self._inc("rejected")
+            key, first = str(ip), False
+            with self._lock:
+                if key in self.rejected_sources:
+                    self.rejected_sources[key] += 1
+                elif len(self.rejected_sources) < 32:
+                    self.rejected_sources[key] = 1
+                    first = True
+            # The normalized address is logged on purpose: it is how an operator
+            # verifies which source the Dream Wall actually arrives from. Each
+            # new source is logged immediately (bounded: 32 per process); the
+            # rest is rate-limited and summarized in the stats line.
+            if first:
+                self._out(f"rejected first datagram from non-allowlisted source {ip}")
+            else:
+                self._rl("reject", f"rejected datagram from non-allowlisted source {ip}")
+            return
+        truncated = len(data) > self.cfg.max_message_bytes
+        if truncated:
+            data = data[:self.cfg.max_message_bytes]
+        text = data.decode("utf-8", errors="backslashreplace")
+        if not text.strip("\r\n\x00 "):
+            self._inc("empty")
+            return
+        self._inc("received")
+        ts = max(time.time_ns(), self._last_ts + 1)  # unique, increasing per entry
+        self._last_ts = ts
+        fmt, line = build_record(text, ip, ts, truncated)
+        try:
+            self._q.put_nowait((fmt, ts, line))
+            self._inc("queued")
+        except queue.Full:
+            self._inc("dropped_queue_full")
+            self._rl("overflow", f"queue full ({self.cfg.queue_size}); dropping datagrams")
+
+    # -- forward ----------------------------------------------------------
+    def _collect_batch(self):
+        try:
+            batch = [self._q.get(timeout=min(self.cfg.batch_wait, 0.5))]
+        except queue.Empty:
+            return []
+        deadline = time.monotonic() + self.cfg.batch_wait
+        while len(batch) < self.cfg.batch_size:
+            left = deadline - time.monotonic()
+            try:
+                if left <= 0 or self._stop.is_set():
+                    batch.append(self._q.get_nowait())
+                else:
+                    batch.append(self._q.get(timeout=left))
+            except queue.Empty:
+                break
+        return batch
+
+    def _past_deadline(self):
+        return self._deadline is not None and time.monotonic() > self._deadline
+
+    def _send_loop(self):
+        last_stats = time.monotonic()
+        while True:
+            if self._stop.is_set() and self._past_deadline():
+                dropped = 0
+                while True:
+                    try:
+                        self._q.get_nowait()
+                        dropped += 1
+                    except queue.Empty:
+                        break
+                if dropped:
+                    self._inc("dropped_shutdown", dropped)
+                break
+            if self._stop.is_set() and self._recv_done.is_set() and self._q.empty():
+                break
+            batch = self._collect_batch()
+            if batch:
+                self._deliver(batch)
+            if time.monotonic() - last_stats >= self.cfg.stats_interval:
+                last_stats = time.monotonic()
+                self._out(self.stats_line())
+
+    def _deliver(self, batch):
+        streams = {}
+        for fmt, ts, line in batch:
+            streams.setdefault(fmt, []).append([str(ts), line])
+        body = json.dumps({"streams": [
+            {"stream": dict(LABELS_BASE, format=fmt), "values": vals} for fmt, vals in streams.items()
+        ]}).encode()
+        attempts = self.cfg.max_retries + 1
+        for n in range(attempts):
+            try:
+                self._post(body)
+                self._inc("forwarded", len(batch))
+                return
+            except PermanentError as e:
+                self._inc("forward_errors")
+                self._rl("forward", f"loki push rejected, dropping {len(batch)} entries: {e}")
+                break
+            except Exception as e:  # RetryableError and anything unexpected
+                self._inc("forward_errors")
+                self._rl("forward", f"loki push failed (attempt {n + 1}/{attempts}): {e}")
+            if n == attempts - 1 or self._stop.is_set() or self._past_deadline():
+                break
+            if self._stop.wait(min(self.cfg.backoff_max, self.cfg.backoff * 2 ** n)):
+                break  # shutting down: do not keep retrying
+        self._inc("dropped_forward", len(batch))
+
+
+# --------------------------------------------------------------------------
+def main(env=None):
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    try:
+        cfg = load_config(env)
+    except ConfigError as e:
+        log(f"NOT LISTENING (fail closed): {e}")
+        stop.wait()  # idle instead of exiting so s6 does not respawn-loop
+        return 0
+    if not cfg.enabled:
+        log(f"disabled (set {PREFIX}ENABLED=true and {PREFIX}ALLOWED_SOURCES to enable)")
+        stop.wait()
+        return 0
+    rx = Receiver(cfg)
+    try:
+        rx.start()
+    except OSError as e:
+        log(f"cannot bind {cfg.bind}:{cfg.port}: {e}")
+        stop.wait(30)
+        return 1
+    stop.wait()
+    rx.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

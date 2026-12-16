@@ -51,6 +51,13 @@ services:
       # AC Infinity cloud exporter — leave the password unset to disable.
       ACINFINITY_EMAIL: ${ACINFINITY_EMAIL:-}
       ACINFINITY_PASSWORD: ${ACINFINITY_PASSWORD:-}
+      # UniFi Dream Wall syslog/CEF receiver (UDP 1515) — OFF unless enabled AND
+      # an explicit source allowlist is set (fails closed otherwise). No `ports:`
+      # entry on purpose; see docker-compose.override.yml.example + docs/unifi-syslog.md.
+      UNIFI_SYSLOG_ENABLED: ${UNIFI_SYSLOG_ENABLED:-false}
+      UNIFI_SYSLOG_ALLOWED_SOURCES: ${UNIFI_SYSLOG_ALLOWED_SOURCES:-}
+      UNIFI_SYSLOG_BIND: ${UNIFI_SYSLOG_BIND:-0.0.0.0}
+      UNIFI_SYSLOG_PORT: ${UNIFI_SYSLOG_PORT:-1515}
     volumes:
       # Never bind / or the whole /var/lib/docker: both contain Docker's data
       # root and leak this container's mounts into the host namespace (breaks

@@ -21,6 +21,12 @@
 
 services:
   unhealthy:
+    # OPTIONAL, bridge-mode only (macvlan exposes the container's own IP, so
+    # `ports:` is a no-op there). Publishing makes UDP 1515 reachable on the
+    # HOST's interfaces; bind it to one LAN address and restrict it at the
+    # firewall. Also needs UNIFI_SYSLOG_ENABLED=true + UNIFI_SYSLOG_ALLOWED_SOURCES.
+    # ports:
+    #   - "<host-lan-ip>:1515:1515/udp"
     networks:
       unhealthy_net:
         ipv4_address: 192.168.1.100

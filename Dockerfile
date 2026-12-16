@@ -225,6 +225,8 @@ RUN find /etc/s6-overlay/s6-rc.d -name run -exec chmod +x {} + \
 RUN cp -n /usr/share/grafana/conf/defaults.ini /etc/grafana/grafana.ini
 
 EXPOSE 3000
+# Metadata only (publishes nothing). Opt-in UniFi syslog/CEF receiver; see docs/unifi-syslog.md.
+EXPOSE 1515/udp
 VOLUME ["/var/lib/prometheus", "/var/lib/grafana", "/var/lib/loki"]
 
 ENTRYPOINT ["/init"]

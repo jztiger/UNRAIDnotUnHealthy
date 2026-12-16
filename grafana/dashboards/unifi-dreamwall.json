@@ -1,0 +1,699 @@
+{
+  "title": "UniFi Dream Wall (syslog / CEF)",
+  "uid": "unhealthy-unifi-dreamwall",
+  "description": "UniFi syslog and CEF events received by this collector. Event counts, categories, source/destination IPs, ports, reporting hosts, parsing quality, and searchable raw logs. These counts are not bandwidth, packet-loss or latency measurements. Category filters apply to CEF summary panels; Search applies to log and address/port views.",
+  "tags": [
+    "unraid",
+    "unhealthy",
+    "network",
+    "unifi",
+    "syslog"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "category",
+        "type": "custom",
+        "label": "UniFi category",
+        "query": "All : .* , Monitoring : Monitoring , Internet : Internet , Power : Power , Security : Security , System : System",
+        "current": {
+          "selected": false,
+          "text": "All",
+          "value": ".*"
+        },
+        "includeAll": false
+      },
+      {
+        "name": "search",
+        "type": "textbox",
+        "label": "Search (regex, case-insensitive)",
+        "current": {
+          "selected": false,
+          "text": "",
+          "value": ""
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Events (window)",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "expr": "sum(count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Events by parse format",
+      "description": "format label: cef, syslog_cef, rfc3164, rfc5424, syslog, raw. A lot of 'raw' means the sender is not emitting CEF/syslog framing.",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 9,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (format) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} [$__auto]))",
+          "legendFormat": "{{format}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Events by UniFi category (CEF only)",
+      "gridPos": {
+        "x": 15,
+        "y": 0,
+        "w": 9,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (cat) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} | json cat=\"unifi_category\" | cat != \"\" | cat =~ \"$category\" [$__auto]))",
+          "legendFormat": "{{cat}}",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "bars",
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Top CEF event names",
+      "description": "Name field of the CEF header. Count over the dashboard window.",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "topk(15, sum by (name) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} | json name=\"cef_name\", cat=\"unifi_category\" | name != \"\" | cat =~ \"$category\" [$__range])))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value #A",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "CEF severity as received (UniFi scale, unmapped)",
+      "description": "Raw CEF header Severity values exactly as UniFi sent them (CEF scale 0-10). Deliberately NOT mapped to syslog levels or colours.",
+      "gridPos": {
+        "x": 8,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "sum by (cef_sev) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} | json cef_sev=\"cef_severity\", cat=\"unifi_category\" | cef_sev != \"\" | cat =~ \"$category\" [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "table",
+      "title": "Syslog severity (PRI, 0\u20137)",
+      "description": "From the <PRI> of an RFC3164/5424 wrapper only. A different scale from CEF severity.",
+      "gridPos": {
+        "x": 16,
+        "y": 4,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "sum by (sys_sev) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} | json sys_sev=\"syslog_severity_name\" | sys_sev != \"\" [$__range]))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "logs",
+      "title": "Security events (CEF category = Security)",
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host=\"dreamwall\", job=\"unifi_syslog\"} | json cat=\"unifi_category\" | cat = \"Security\" |~ \"(?i)$search\"",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 8,
+      "type": "logs",
+      "title": "System events (CEF category = System)",
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host=\"dreamwall\", job=\"unifi_syslog\"} | json cat=\"unifi_category\" | cat = \"System\" |~ \"(?i)$search\"",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 9,
+      "type": "logs",
+      "title": "Internet events (CEF category = Internet)",
+      "description": "WAN / internet-connectivity events reported by UniFi. Useful alongside the WAN Health dashboards.",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host=\"dreamwall\", job=\"unifi_syslog\"} | json cat=\"unifi_category\" | cat = \"Internet\" |~ \"(?i)$search\"",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Top firewall rules (plain syslog lines with SRC=/DST=)",
+      "description": "Best-effort parse of iptables-style lines: fw_rule is the leading [RULE] token.",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "topk(15, sum by (rule) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} | json rule=\"fw_rule\" | rule != \"\" [$__range])))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Top logged source / client IPs",
+      "description": "Counts of received log events mentioning an IP. These are not bandwidth, unique connections, or every network packet.",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "topk(15, sum by (source_ip) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\" | json cef_src=\"src\", firewall_src=\"fw_src\", client_ip=\"cef_ext.UNIFIclientIp\", client_ip_alt=\"cef_ext.UNIFIclientIP\" | label_format source_ip=`{{if .cef_src}}{{.cef_src}}{{else if .firewall_src}}{{.firewall_src}}{{else if .client_ip}}{{.client_ip}}{{else}}{{.client_ip_alt}}{{end}}` | source_ip != \"\" | __error__ = \"\" [$__range])))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value #A",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Top logged destination IPs",
+      "description": "CEF dst or plain-firewall DST when present. Counts only the events exported to this collector.",
+      "gridPos": {
+        "x": 8,
+        "y": 30,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "topk(15, sum by (destination_ip) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\" | json cef_dst=\"dst\", firewall_dst=\"fw_dst\" | label_format destination_ip=`{{if .cef_dst}}{{.cef_dst}}{{else}}{{.firewall_dst}}{{end}}` | destination_ip != \"\" | __error__ = \"\" [$__range])))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value #A",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Top logged destination ports",
+      "description": "CEF dpt or plain-firewall DPT when present. A quiet table can mean those fields are absent from the exported events.",
+      "gridPos": {
+        "x": 16,
+        "y": 30,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "topk(15, sum by (destination_port) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\" | json cef_dpt=\"cef_ext.dpt\", firewall_dpt=\"fw_dpt\" | label_format destination_port=`{{if .cef_dpt}}{{.cef_dpt}}{{else}}{{.firewall_dpt}}{{end}}` | destination_port != \"\" | __error__ = \"\" [$__range])))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value #A",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "Reporting hosts",
+      "description": "Host named in the CEF/syslog message, falling back to the observed sender. A console may forward events for many devices under its own name.",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "format": "table",
+          "expr": "topk(15, sum by (reporting_host) (count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\" | json unifi_host=\"unifi_host\", syslog_host=\"syslog_hostname\", sender_ip=\"sender\" | label_format reporting_host=`{{if .unifi_host}}{{.unifi_host}}{{else if .syslog_host}}{{.syslog_host}}{{else}}{{.sender_ip}}{{end}}` | reporting_host != \"\" | __error__ = \"\" [$__range])))",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value #A",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      }
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "Truncated messages (window)",
+      "gridPos": {
+        "x": 8,
+        "y": 38,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "expr": "sum(count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\" | json cut=\"truncated\" | cut = \"true\" | __error__ = \"\" [$__range])) or vector(0)",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "description": "Datagrams larger than the configured per-message limit. Review raw logs and the receiver size limit if this increases."
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Parse errors (window)",
+      "gridPos": {
+        "x": 16,
+        "y": 38,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "expr": "sum(count_over_time({host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\" | json parse_error=\"parse_error\" | parse_error != \"\" | __error__ = \"\" [$__range])) or vector(0)",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "area",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "description": "Messages kept as raw text because CEF parsing failed. Plain syslog is supported and is not counted as an error."
+    },
+    {
+      "id": 11,
+      "type": "logs",
+      "title": "Raw logs (all messages, incl. unparsed) \u2014 filter with Search",
+      "description": "All received UniFi messages in the selected time range, including unparsed logs; search filters apply. Grafana/Loki result limits apply. Expand a row for raw text and parsed fields.",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{host=\"dreamwall\", job=\"unifi_syslog\"} |~ \"(?i)$search\"",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          }
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      }
+    }
+  ]
+}

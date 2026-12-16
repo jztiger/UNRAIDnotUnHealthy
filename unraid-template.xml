@@ -178,6 +178,16 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
       <Mode/>
     </Variable>
     <Variable>
+      <Value>false</Value>
+      <Name>UNIFI_SYSLOG_ENABLED</Name>
+      <Mode/>
+    </Variable>
+    <Variable>
+      <Value/>
+      <Name>UNIFI_SYSLOG_ALLOWED_SOURCES</Name>
+      <Mode/>
+    </Variable>
+    <Variable>
       <Value>99</Value>
       <Name>PUID</Name>
       <Mode/>
@@ -251,4 +261,8 @@ To enable NVIDIA GPU metrics, install the Nvidia-Driver plugin and add `--runtim
   <Config Name="Prometheus Remote-Write Password (plain)" Target="PROM_BASIC_AUTH_PASSWORD" Default="" Mode="" Description="Plaintext of the same remote-write password. Grafana sends this to query the now-authenticated Prometheus, and it feeds the self-scrape. Must hash to the bcrypt above." Type="Variable" Display="always" Required="false" Mask="true"/>
   <Config Name="AC Infinity Email" Target="ACINFINITY_EMAIL" Default="" Mode="" Description="Email for your AC Infinity app account. The acinfinity-exporter logs into the AC Infinity cloud API to read closet temp/humidity/VPD and fan power for a WiFi-connected Controller 69 Pro. NOTE: AC Infinity's API is plain HTTP (no TLS) — use a dedicated account. Leave the password blank to disable." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="AC Infinity Password" Target="ACINFINITY_PASSWORD" Default="" Mode="" Description="Password for your AC Infinity app account (sent over plain HTTP — use a dedicated account). Leave blank to disable the AC Infinity exporter and its dashboard panels." Type="Variable" Display="always" Required="false" Mask="true"/>
+  <Config Name="UniFi Syslog Enabled" Target="UNIFI_SYSLOG_ENABLED" Default="false" Mode="" Description="Opt-in UniFi Dream Wall syslog/CEF receiver (UDP 1515, separate from the BGW forwarder). Set true ONLY together with an allowlist below; with an empty/invalid allowlist it fails closed and opens no socket. UDP is unauthenticated and unencrypted: also restrict the port at your LAN firewall. See docs/unifi-syslog.md." Type="Variable" Display="advanced" Required="false" Mask="false">false</Config>
+  <Config Name="UniFi Syslog Allowed Sources" Target="UNIFI_SYSLOG_ALLOWED_SOURCES" Default="" Mode="" Description="Comma-separated IPs/CIDRs allowed to send to the receiver. Required when enabled; datagrams from anywhere else are dropped. Use the source address the collector actually observes (verify before and after any gateway cutover; rejected sources are logged)." Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="UniFi Syslog Bind" Target="UNIFI_SYSLOG_BIND" Default="0.0.0.0" Mode="" Description="Address the receiver binds inside the container (IPv4 or IPv6 literal)." Type="Variable" Display="advanced" Required="false" Mask="false">0.0.0.0</Config>
+  <Config Name="UniFi Syslog Port" Target="UNIFI_SYSLOG_PORT" Default="1515" Mode="" Description="UDP port the receiver listens on inside the container. On macvlan the container IP is reachable directly; in bridge mode you must add a UDP port mapping yourself (deliberately not added by default)." Type="Variable" Display="advanced" Required="false" Mask="false">1515</Config>
 </Container>
