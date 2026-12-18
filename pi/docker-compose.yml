@@ -18,12 +18,30 @@ services:
       UNIFI_PROTECT_EXPORTER_ADDR: 0.0.0.0
     # No ports: published — only the sibling vmagent needs it.
 
+  # Dream Wall (UniFi Network) metrics: WAN health/latency/drops, port counters,
+  # failover, client + Wi-Fi stats. Read-only API key in pi/.env (never committed).
+  unpoller:
+    image: ghcr.io/unpoller/unpoller:latest   # multi-arch (arm64)
+    container_name: unpoller
+    restart: unless-stopped
+    environment:
+      UP_UNIFI_DEFAULT_URL: ${UNIFI_NETWORK_URL:-https://192.168.0.1}
+      UP_UNIFI_DEFAULT_API_KEY: ${UNIFI_NETWORK_API_KEY:-}
+      UP_UNIFI_DEFAULT_VERIFY_SSL: "false"   # console uses a self-signed cert
+      UP_UNIFI_DEFAULT_SAVE_SITES: "true"
+      UP_UNIFI_DEFAULT_SAVE_DPI: "false"     # high cardinality, not needed
+      UP_UNIFI_DEFAULT_SAVE_IDS: "false"
+      UP_INFLUXDB_DISABLE: "true"
+      UP_PROMETHEUS_HTTP_LISTEN: 0.0.0.0:9130
+    # No ports: published — only the sibling vmagent needs it.
+
   vmagent:
     image: victoriametrics/vmagent:v1.115.0   # multi-arch (arm64/armhf)
     container_name: closet-vmagent
     restart: unless-stopped
     depends_on:
       - unifi-protect-exporter
+      - unpoller
     command:
       - -promscrape.config=/etc/vmagent/scrape.yml
       - -remoteWrite.url=http://192.168.1.100:9090/api/v1/write

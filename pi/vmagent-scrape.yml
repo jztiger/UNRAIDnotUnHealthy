@@ -10,3 +10,9 @@ scrape_configs:
       - targets: ['unifi-protect-exporter:9688']
         labels:
           instance: closet-pi
+  - job_name: unpoller
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['unpoller:9130']
+        labels:
+          instance: dream-wall

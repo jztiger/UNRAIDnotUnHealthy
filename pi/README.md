@@ -19,6 +19,10 @@ metrics to the container's Prometheus.
      break auth. `REMOTE_WRITE_PASSWORD` must be the plaintext behind the
      container's `PROMETHEUS_REMOTE_WRITE_PASSWORD_BCRYPT` (i.e. equal to the
      container's `PROM_BASIC_AUTH_PASSWORD`).
+   - `UNIFI_NETWORK_API_KEY` — a read-only UniFi Network API key for the Dream Wall
+     (Settings → Control Plane → Integrations). Feeds the `unpoller` service
+     (WAN/port/client metrics, job `unpoller`, instance `dream-wall`).
+     `UNIFI_NETWORK_URL` defaults to `https://192.168.0.1`.
 3. From the repo root: `cd pi && docker compose up -d --build`
    (cd into `pi/` so Compose loads `pi/.env` on every Compose version; the build
    context `..` still resolves to the repo root.)
