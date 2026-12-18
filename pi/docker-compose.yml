@@ -32,7 +32,7 @@ services:
       # name is mapped to the Dream Wall below. If the console regenerates its
       # cert, re-export it: openssl s_client -connect 192.168.0.1:443 </dev/null | openssl x509 > pi/certs/dreamwall.pem
       UP_UNIFI_DEFAULT_VERIFY_SSL: "true"
-      UP_UNIFI_DEFAULT_SSL_CERT_PATHS: /certs/dreamwall.pem
+      UP_UNIFI_DEFAULT_CERT_PATHS: /certs/dreamwall.pem
       UP_UNIFI_DEFAULT_SAVE_SITES: "true"
       UP_UNIFI_DEFAULT_SAVE_DPI: "false"     # high cardinality, not needed
       UP_UNIFI_DEFAULT_SAVE_IDS: "false"
