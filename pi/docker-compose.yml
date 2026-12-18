@@ -25,23 +25,12 @@ services:
     container_name: unpoller
     restart: unless-stopped
     environment:
-      UP_UNIFI_DEFAULT_URL: ${UNIFI_NETWORK_URL:-https://unifi.local}
       UP_UNIFI_DEFAULT_API_KEY: ${UNIFI_NETWORK_API_KEY:-}
-      # TLS stays verified: the console's self-signed cert (valid to 2028, SAN
-      # unifi.local, no IP SAN) is pinned from pi/certs/dreamwall.pem and the
-      # name is mapped to the Dream Wall below. If the console regenerates its
-      # cert, re-export it: openssl s_client -connect 192.168.0.1:443 </dev/null | openssl x509 > pi/certs/dreamwall.pem
-      UP_UNIFI_DEFAULT_VERIFY_SSL: "true"
-      UP_UNIFI_DEFAULT_CERT_PATHS: /certs/dreamwall.pem
-      UP_UNIFI_DEFAULT_SAVE_SITES: "true"
-      UP_UNIFI_DEFAULT_SAVE_DPI: "false"     # high cardinality, not needed
-      UP_UNIFI_DEFAULT_SAVE_IDS: "false"
-      UP_INFLUXDB_DISABLE: "true"
-      UP_PROMETHEUS_HTTP_LISTEN: 0.0.0.0:9130
     extra_hosts:
       - "unifi.local:192.168.0.1"
     volumes:
       - ./certs/dreamwall.pem:/certs/dreamwall.pem:ro
+      - ./unpoller.conf:/etc/unpoller/up.conf:ro   # URL, pinned-cert TLS, exporter settings (no secrets)
     # No ports: published — only the sibling vmagent needs it.
 
   vmagent:
