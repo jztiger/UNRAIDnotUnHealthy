@@ -21,7 +21,7 @@ services:
   # Dream Wall (UniFi Network) metrics: WAN health/latency/drops, port counters,
   # failover, client + Wi-Fi stats. Read-only API key in pi/.env (never committed).
   unpoller:
-    image: ghcr.io/unpoller/unpoller:latest   # multi-arch (arm64)
+    image: ghcr.io/unpoller/unpoller:v5.12.0@sha256:ff716175e63256e8af7782919e6f7ca0dbf2872080f91825c09149ec12e5bce2   # pinned release+digest; multi-arch incl. arm64
     container_name: unpoller
     restart: unless-stopped
     environment:
