@@ -22,7 +22,7 @@ metrics to the container's Prometheus.
    - `UNIFI_NETWORK_API_KEY` — a read-only UniFi Network API key for the Dream Wall
      (Settings → Control Plane → Integrations). Feeds the `unpoller` service
      (WAN/port/client metrics, job `unpoller`, instance `dream-wall`).
-     `UNIFI_NETWORK_URL` defaults to `https://192.168.0.1`.
+     `UNIFI_NETWORK_URL` defaults to `https://unifi.local` (mapped to 192.168.0.1; the console cert is pinned from `pi/certs/dreamwall.pem`, TLS verification stays on).
 3. From the repo root: `cd pi && docker compose up -d --build`
    (cd into `pi/` so Compose loads `pi/.env` on every Compose version; the build
    context `..` still resolves to the repo root.)
