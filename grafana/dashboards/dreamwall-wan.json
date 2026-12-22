@@ -555,7 +555,7 @@
           "placement": "right",
           "calcs": [
             "lastNotNull",
-            "median",
+            "mean",
             "max"
           ]
         },
