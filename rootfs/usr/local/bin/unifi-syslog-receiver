@@ -25,12 +25,15 @@ import queue
 import re
 import signal
 import socket
+import sqlite3
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
 
 PREFIX = "UNIFI_SYSLOG_"
 LABELS_BASE = {"host": "dreamwall", "job": "unifi_syslog"}
@@ -65,6 +68,7 @@ class Config:
     stats_interval: float = 60.0
     flush_timeout: float = 2.0  # keep under the s6 grace period before SIGKILL
     max_message_bytes: int = 8192  # datagrams are truncated to this before decoding
+    country_db: str = "/var/lib/loki/unifi-country.sqlite3"
 
 
 def parse_allowlist(text):
@@ -141,6 +145,7 @@ def load_config(env=None):
         http_timeout=_num(env, "HTTP_TIMEOUT", d.http_timeout, float, 0.5, 60),
         stats_interval=_num(env, "STATS_INTERVAL", d.stats_interval, float, 1, 86400),
         max_message_bytes=_num(env, "MAX_MESSAGE_BYTES", d.max_message_bytes, int, 256, 65535),
+        country_db=env.get(PREFIX + "COUNTRY_DB", d.country_db),
     )
 
 
@@ -156,8 +161,9 @@ RFC3164_RE = re.compile(
     r"(?:(?!CEF:\d+\|)([^\s:\[]+)(?:\[(\d+)\])?: ?)?(.*)\Z", re.S)
 CEF_RE = re.compile(r"(?<!\S)CEF:(\d+)\|")
 EXT_KEY_RE = re.compile(r"(?:(?<=\s)|^)([A-Za-z0-9_.\[\]-]+)=")
-FW_KV_RE = re.compile(r"\b(SRC|DST|PROTO|SPT|DPT|IN|OUT)=(\S*)")
-FW_RULE_RE = re.compile(r"\[([^\]\s]{1,64})\]")
+FW_KV_RE = re.compile(r"\b(SRC|DST|PROTO|SPT|DPT|IN|OUT|MAC|LEN|TTL|HOPLIMIT|TOS|TYPE|CODE|ID)=(\S*)")
+FW_RULE_RE = re.compile(r"\[([A-Za-z0-9_]+-([ADR])-\d+)\]")
+FW_DESCR_RE = re.compile(r'\bDESCR="((?:[^"\\]|\\.)*)"')
 _UNESC = {"\\": "\\", "=": "=", "n": "\n", "r": "\r"}
 
 
@@ -251,18 +257,74 @@ def parse_message(text):
                 fields["cef_ext"] = kv
             return ("syslog_cef" if wrapped else "cef"), fields
         fields["parse_error"] = "malformed_cef_header"
-    fw = {k: v for k, v in FW_KV_RE.findall(body)}
+    fw = {}
+    for k, v in FW_KV_RE.findall(body):
+        fw.setdefault(k, v)  # IP LEN precedes an optional UDP LEN
     if "SRC" in fw or "DST" in fw:
         for k, v in fw.items():
             fields["fw_" + k.lower()] = v
-        rm = FW_RULE_RE.match(body)
+        rm = FW_RULE_RE.search(body)  # UniFi can repeat the hostname before the tag
         if rm:
             fields["fw_rule"] = rm.group(1)
+            fields["fw_action"] = {"A": "Accept", "D": "Drop", "R": "Reject"}[rm.group(2)]
+        dm = FW_DESCR_RE.search(body)
+        if dm:
+            fields["fw_description"] = dm.group(1)
+        flags = re.findall(r"(?:^|\s)(SYN|ACK|FIN|RST|PSH|URG|ECE|CWR)(?=\s|$)", body)
+        if flags:
+            fields["fw_tcp_flags"] = " ".join(flags)
     fields["message"] = body
     return (wrapper or ("syslog" if wrapped else "raw")), fields
 
 
-def build_record(text, sender, recv_ns, truncated=False):
+class CountryLookup:
+    """Offline country lookup. Missing/corrupt databases never stop log collection.
+
+    Database is produced by scripts/build-unifi-country-db.py from DB-IP Lite.
+    Cache is bounded; restart the receiver after atomically replacing the database.
+    Connections are short-lived so this is safe in either test or receive threads.
+    """
+    def __init__(self, path):
+        self.path = path
+
+    @lru_cache(maxsize=4096)
+    def lookup(self, address):
+        try:
+            ip = normalize_ip(address)
+        except ValueError:
+            return "Invalid address"
+        if ip.is_unspecified:
+            return "Unspecified"
+        if ip.is_loopback:
+            return "Loopback"
+        if ip.is_link_local:
+            return "Link-local"
+        if ip.is_multicast:
+            return "Multicast"
+        private = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+        if any(ip.version == n.version and ip in n for n in map(ipaddress.ip_network, private)):
+            return "Private / LAN"
+        if not ip.is_global:
+            return "Reserved / non-public"
+        if not self.path:
+            return "Unknown (no country database)"
+        try:
+            db = sqlite3.connect(Path(self.path).resolve().as_uri() + "?mode=ro", uri=True, timeout=0.2)
+            try:
+                row = db.execute(
+                    "SELECT end, country FROM ranges WHERE version=? AND start<=? ORDER BY start DESC LIMIT 1",
+                    (ip.version, ip.packed),
+                ).fetchone()
+            finally:
+                db.close()
+            if row and ip.packed <= row[0] and row[1] != "ZZ":
+                return row[1]
+            return "Unknown"
+        except (OSError, sqlite3.Error, ValueError):
+            return "Unknown (country database unavailable)"
+
+
+def build_record(text, sender, recv_ns, truncated=False, country_lookup=None):
     try:
         fmt, fields = parse_message(text)
     except Exception as e:  # parser bug must never lose the message
@@ -279,6 +341,11 @@ def build_record(text, sender, recv_ns, truncated=False):
     if truncated:
         rec["truncated"] = True
     rec.update(fields)
+    if country_lookup is not None:
+        for side in ("src", "dst"):
+            address = fields.get("fw_" + side)
+            if address:
+                rec["fw_" + side + "_country"] = country_lookup.lookup(address)
     return fmt, json.dumps(rec, separators=(",", ":"))
 
 
@@ -347,6 +414,7 @@ class Receiver:
         self._sock = None
         self._threads = []
         self._last_ts = 0
+        self._country_lookup = CountryLookup(cfg.country_db)
 
     def _inc(self, name, n=1):
         with self._lock:
@@ -444,7 +512,7 @@ class Receiver:
         self._inc("received")
         ts = max(time.time_ns(), self._last_ts + 1)  # unique, increasing per entry
         self._last_ts = ts
-        fmt, line = build_record(text, ip, ts, truncated)
+        fmt, line = build_record(text, ip, ts, truncated, self._country_lookup)
         try:
             self._q.put_nowait((fmt, ts, line))
             self._inc("queued")

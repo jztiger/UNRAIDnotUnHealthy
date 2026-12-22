@@ -5,9 +5,9 @@ An **opt-in**, separate UDP listener (`rootfs/usr/local/bin/unifi-syslog-receive
 messages to the in-container Loki. It does not touch `bgw-syslog-forwarder` (UDP 1514,
 `host=att-router`).
 
-> Status: implemented and tested locally, including UDP delivery to simulated and isolated
-> Loki 3.3.0 endpoints. Not deployed, and no delivery from a real Dream Wall has been
-> confirmed. Nothing below should be read as verified on the live network.
+> Status: deployed and verified on 2026-12-16. UniFi OS, Network admin/client, and Protect
+> admin events have reached Loki. Grafana loads the revised dashboard, including a detailed blocked-traffic table. Plain firewall drop
+> events are verified. CEF Security and Internet delivery still require representative event tests.
 
 ## What it stores
 
@@ -31,17 +31,20 @@ Retention follows the existing `LOKI_RETENTION` (default 14d); there is no separ
 
 ## Grafana dashboard
 
-**UniFi Dream Wall (syslog / CEF)** includes 17 panels: searchable received logs,
+**UniFi Dream Wall (syslog / CEF)** includes 22 panels: searchable received logs,
 event counts and trends, CEF categories/event names, separate CEF and syslog severities,
 Security/System/Internet event views, firewall rule counts, source/client IPs, destination
-IPs and ports, reporting hosts, and counts of truncated messages or parsing errors.
+IPs and ports, reporting hosts, latest matching log time, syslog warnings/errors,
+Wi-Fi anomaly counts, and counts of truncated messages or parsing errors.
 The raw-log view includes unparsed messages. Grafana/Loki query result limits still apply;
 narrow the time range or use Explore when investigating high-volume periods.
 
 These are counts of exported log events, not every connection or packet. Ports and addresses
 only appear when the source message contains those fields. Syslog alone does not measure
-bandwidth, latency or packet loss. Category filtering applies to CEF summary panels; Search
-applies to log views and the address/port/host/quality panels. No alerts are configured yet.
+bandwidth, latency or packet loss. Category, reporting-device regex, and literal search-text filters apply to every panel.
+Network Audit and Client Devices categories and Protect adminActivity are included.
+Timestamp-free UPS/switch syslog is attributed to its embedded device name, with source IP
+used only as a fallback. No alerts are configured yet.
 
 ## Configuration
 
@@ -154,3 +157,45 @@ To remove the feature entirely, revert the commit that added it.
   successful integration run used smaller datagrams and a test-only 256-byte limit to
   exercise truncation; the production default remains 8192 bytes. Live delivery, including
   representative message sizes, must be checked during deployment.
+
+
+## Blocked traffic details and offline countries (2026-12-16)
+
+The **Blocked traffic — detailed events** table is immediately below the top stats.
+It selects UniFi rule tags with action `D` (Drop) or `R` (Reject); `A` (Accept) is excluded.
+It shows the newest 1,000 matching exported events, receipt time, action, rule ID and description,
+source/destination IPs, country codes or address scope, ports, protocol, interfaces, reporting
+host, IP packet length, TCP flags, ICMP type/code, TTL, Ethernet MAC header, and original message.
+Missing fields display a dash. The complete Ethernet header is not a single client MAC.
+
+All dashboard filters apply. These plain firewall events are **Uncategorized**, so a
+CEF-only category selection can hide them. Rule IDs are recovered at query time even for
+older records with UniFi's repeated hostname. Newly received records include the additional
+parsed fields; older records retain their original message and show “Not enriched (older log)”
+for country. This table is a log sample, not a connection inventory or bandwidth measurement.
+
+Public-IP country lookup uses an **offline DB-IP Country Lite** database, licensed CC BY 4.0:
+[IP Geolocation by DB-IP](https://db-ip.com). The panel links to the provider for attribution.
+Country codes are approximate; they do not establish a person's location. Private LAN,
+multicast, link-local, loopback and reserved addresses are classified without geolocation.
+No traffic addresses are sent to a geolocation API. Public IPv4 and IPv6 lookups use a bounded
+4,096-entry cache. Missing/corrupt databases yield an explicit unknown value and logging continues.
+
+`UNIFI_SYSLOG_COUNTRY_DB` defaults to `/var/lib/loki/unifi-country.sqlite3`, on the existing
+persistent data mount. Download the provider's current monthly `dbip-country-lite-YYYY-MM.csv.gz`
+and convert it with:
+
+```sh
+python3 scripts/build-unifi-country-db.py dbip-country-lite-YYYY-MM.csv.gz /path/to/unifi-country.sqlite3
+```
+
+The importer validates ordered non-overlapping IPv4/IPv6 ranges, checks SQLite integrity, and
+atomically replaces the output. Install the result at the configured database path with read
+access for the `unhealthy` user. Restart only `unifi-syslog-receiver` to clear cached results.
+The December 2026 database contains 711,243 ranges. Refresh is manual; no monthly job is installed.
+
+Deployment: dashboard JSON is in the existing provisioned bind mount, and the country database
+is persisted on the Loki volume. Receiver source was updated in both local and host config-repo
+working trees and applied to the running container, followed by a targeted s6 reload. That runtime
+file survives a restart but not recreation from an older image: the next image build must include
+these receiver changes. Backups are under the host's `dashboard-backups/blocked-*` directory.

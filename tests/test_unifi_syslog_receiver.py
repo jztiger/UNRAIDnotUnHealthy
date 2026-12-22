@@ -201,6 +201,61 @@ def test_plain_firewall_syslog_line():
     assert "[WAN_LOCAL-D-2000]" in f["message"]
 
 
+def test_repeated_hostname_firewall_details():
+    raw = ('<13>Dec 16 18:06:45 Dream-Wall Dream-Wall [WAN_LOCAL-D-2147483647] '
+           'DESCR="[WAN_LOCAL]Block All Traffic" IN=eth19 OUT= MAC=ff:ff:ff:ff:ff:ff '
+           'SRC=192.168.1.11 DST=192.168.1.255 LEN=49 TTL=64 PROTO=TCP SPT=12345 DPT=443 SYN ACK')
+    _, line = m.build_record(raw, '192.0.2.1', 1, country_lookup=m.CountryLookup(''))
+    rec = json.loads(line)
+    assert rec['fw_rule'] == 'WAN_LOCAL-D-2147483647'
+    assert rec['fw_action'] == 'Drop'
+    assert rec['fw_description'] == '[WAN_LOCAL]Block All Traffic'
+    assert rec['fw_src_country'] == rec['fw_dst_country'] == 'Private / LAN'
+    assert rec['fw_tcp_flags'] == 'SYN ACK'
+    assert rec['fw_len'] == '49'
+    assert rec['raw'] == raw
+
+
+@pytest.mark.parametrize('tag,action', [('A', 'Accept'), ('D', 'Drop'), ('R', 'Reject')])
+def test_firewall_action_is_explicit(tag, action):
+    _, f = m.parse_message(f'[LAN_IN-{tag}-123] SRC=192.0.2.1 DST=198.51.100.1 LEN=60 PROTO=UDP LEN=40')
+    assert f['fw_action'] == action
+    assert f['fw_len'] == '60'
+
+
+@pytest.mark.parametrize('address,expected', [
+    ('192.168.1.11', 'Private / LAN'), ('172.31.255.255', 'Private / LAN'),
+    ('10.1.2.3', 'Private / LAN'), ('fd00::1', 'Private / LAN'),
+    ('::ffff:192.168.1.11', 'Private / LAN'), ('224.0.0.1', 'Multicast'),
+    ('ff02::1', 'Multicast'), ('169.254.1.1', 'Link-local'),
+    ('fe80::1%eth0', 'Link-local'), ('127.0.0.1', 'Loopback'),
+    ('192.0.2.1', 'Reserved / non-public'), ('100.64.0.1', 'Reserved / non-public'),
+    ('bad', 'Invalid address'), ('0.0.0.0', 'Unspecified'),
+])
+def test_nonpublic_country_classification(address, expected):
+    assert m.CountryLookup('').lookup(address) == expected
+
+
+def test_country_database_boundaries_and_missing_database(tmp_path):
+    import sqlite3
+    import ipaddress
+    path = tmp_path / 'country.sqlite3'
+    db = sqlite3.connect(path)
+    db.execute('CREATE TABLE ranges(version INTEGER,start BLOB,end BLOB,country TEXT,PRIMARY KEY(version,start))')
+    for start, end, country in [('8.8.8.0', '8.8.8.255', 'US'), ('2606:4700:4700::', '2606:4700:4700::ffff', 'US')]:
+        a, b = ipaddress.ip_address(start), ipaddress.ip_address(end)
+        db.execute('INSERT INTO ranges VALUES(?,?,?,?)', (a.version, a.packed, b.packed, country))
+    db.commit()
+    db.close()
+    geo = m.CountryLookup(str(path))
+    assert geo.lookup('8.8.8.0') == geo.lookup('8.8.8.255') == 'US'
+    assert geo.lookup('8.8.9.0') == 'Unknown'
+    assert geo.lookup('2606:4700:4700::1111') == 'US'
+    assert 'unavailable' in m.CountryLookup(str(tmp_path / 'missing')).lookup('8.8.8.8')
+    path.write_bytes(b'not a database')
+    assert 'unavailable' in m.CountryLookup(str(path)).lookup('8.8.8.8')
+
+
 @pytest.mark.parametrize("text,fmt", [("just some text", "raw"), ("<13>hello there", "syslog")])
 def test_unparsed_messages_are_kept(text, fmt):
     got, f = m.parse_message(text)
