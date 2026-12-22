@@ -569,7 +569,7 @@
       "id": 11,
       "type": "timeseries",
       "title": "Dream Wall WAN latency (gateway-reported), per port",
-      "description": "Latency the gateway reports for each WAN interface.",
+      "description": "Latency the gateway reports for each WAN interface. Log scale, 4 to 128 ms: each gridline is double the one below. Spikes above 128 ms run off the top; the legend Max shows their real size.",
       "gridPos": {
         "x": 12,
         "y": 9,
@@ -593,19 +593,24 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "min": 0,
+          "min": 4,
           "unit": "ms",
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "spanNulls": false,
             "showPoints": "never",
             "stacking": {
               "mode": "none"
+            },
+            "scaleDistribution": {
+              "type": "log",
+              "log": 2
             }
-          }
+          },
+          "max": 128
         },
         "overrides": [
           {
@@ -1225,7 +1230,7 @@
       "id": 15,
       "type": "timeseries",
       "title": "AT&T latency: Dream Wall vs Unraid \u2192 1.1.1.1",
-      "description": "Blue = Dream Wall pinging 1.1.1.1 out its AT&T port. Aqua = Unraid pinging 1.1.1.1 (macvlan \u2192 BGW \u2192 AT&T). Both spiking or vanishing together = AT&T/upstream; only one = a local/side-specific problem.",
+      "description": "Blue = Dream Wall pinging 1.1.1.1 out its AT&T port. Aqua = Unraid pinging 1.1.1.1 (macvlan \u2192 BGW \u2192 AT&T). Both spiking or vanishing together = AT&T/upstream; only one = a local/side-specific problem. Log scale, 4 to 128 ms: each gridline is double the one below. Spikes above 128 ms run off the top; the legend Max shows their real size.",
       "gridPos": {
         "x": 0,
         "y": 25,
@@ -1258,19 +1263,24 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "min": 0,
+          "min": 4,
           "unit": "ms",
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "spanNulls": false,
             "showPoints": "never",
             "stacking": {
               "mode": "none"
+            },
+            "scaleDistribution": {
+              "type": "log",
+              "log": 2
             }
-          }
+          },
+          "max": 128
         },
         "overrides": [
           {
