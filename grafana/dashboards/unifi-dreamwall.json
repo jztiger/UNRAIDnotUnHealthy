@@ -24,7 +24,7 @@
         "name": "category",
         "type": "custom",
         "label": "Category",
-        "query": "All : .* , Monitoring : Monitoring , Internet : Internet , Power : Power , Security : Security , System : System , Audit : Audit , Uncategorized : Uncategorized , Client Devices : Client Devices , Protect Admin Activity : adminActivity",
+        "query": "All : .* , Monitoring : Monitoring , Internet : Internet.* , Power : Power , Security : Security , System : System , Audit : Audit , Uncategorized : Uncategorized , Client Devices : Client Devices , Protect Admin Activity : adminActivity",
         "current": {
           "selected": false,
           "text": "All",
@@ -1390,7 +1390,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{host=\"dreamwall\", job=\"unifi_syslog\"} |= \"$search\" | json cat=\"unifi_category\", product=\"cef_product\", named_host=\"unifi_host\", syslog_host=\"syslog_hostname\", sender_ip=\"sender\" | regexp \"\\\"raw\\\":\\\"<\\\\d+>(?P<inline_host>[^\\\\s\\\"<>]+)\\\\s+[0-9a-fA-F]{12},\" | label_format cat=`{{if .cat}}{{.cat}}{{else}}Uncategorized{{end}}`, product=`{{if .product}}{{.product}}{{else}}Plain syslog{{end}}`, reporting_host=`{{if .named_host}}{{.named_host}}{{else if .syslog_host}}{{.syslog_host}}{{else if .inline_host}}{{.inline_host}}{{else}}{{.sender_ip}}{{end}}` | label_format reporting_host=`{{if eq .reporting_host \"Dream Wall\"}}Dream-Wall{{else}}{{.reporting_host}}{{end}}` | cat =~ \"$category\" | reporting_host =~ \"$device\" | drop named_host, syslog_host, sender_ip, inline_host | __error__ = \"\" | cat = \"Internet\" | json display_line=\"raw\" | line_format `{{.display_line}}` | drop display_line",
+          "expr": "{host=\"dreamwall\", job=\"unifi_syslog\"} |= \"$search\" | json cat=\"unifi_category\", product=\"cef_product\", named_host=\"unifi_host\", syslog_host=\"syslog_hostname\", sender_ip=\"sender\" | regexp \"\\\"raw\\\":\\\"<\\\\d+>(?P<inline_host>[^\\\\s\\\"<>]+)\\\\s+[0-9a-fA-F]{12},\" | label_format cat=`{{if .cat}}{{.cat}}{{else}}Uncategorized{{end}}`, product=`{{if .product}}{{.product}}{{else}}Plain syslog{{end}}`, reporting_host=`{{if .named_host}}{{.named_host}}{{else if .syslog_host}}{{.syslog_host}}{{else if .inline_host}}{{.inline_host}}{{else}}{{.sender_ip}}{{end}}` | label_format reporting_host=`{{if eq .reporting_host \"Dream Wall\"}}Dream-Wall{{else}}{{.reporting_host}}{{end}}` | cat =~ \"$category\" | reporting_host =~ \"$device\" | drop named_host, syslog_host, sender_ip, inline_host | __error__ = \"\" | cat =~ \"Internet.*\" | json display_line=\"raw\" | line_format `{{.display_line}}` | drop display_line",
           "datasource": {
             "type": "loki",
             "uid": "unhealthy-loki"
