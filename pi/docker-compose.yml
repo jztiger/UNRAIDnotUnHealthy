@@ -33,6 +33,19 @@ services:
       - ./unpoller.conf:/etc/unpoller/up.conf:ro   # URL, pinned-cert TLS, exporter settings (no secrets)
     # No ports: published — only the sibling vmagent needs it.
 
+  # WAS-110 fiber module (8311 firmware): temperatures, light levels, PON state.
+  # Reads the module's credential-free JSON page; no secrets involved.
+  was110-exporter:
+    image: python:3-slim
+    container_name: was110-exporter
+    restart: unless-stopped
+    command: ["python3", "-u", "/app/was110_exporter.py"]
+    environment:
+      WAS110_URL: ${WAS110_URL:-https://192.168.11.1/cgi-bin/luci/8311/metrics}
+    volumes:
+      - ./was110_exporter.py:/app/was110_exporter.py:ro
+    # No ports: published — only the sibling vmagent needs it.
+
   vmagent:
     image: victoriametrics/vmagent:v1.115.0   # multi-arch (arm64/armhf)
     container_name: closet-vmagent
@@ -40,6 +53,7 @@ services:
     depends_on:
       - unifi-protect-exporter
       - unpoller
+      - was110-exporter
     command:
       - -promscrape.config=/etc/vmagent/scrape.yml
       - -remoteWrite.url=http://192.168.1.100:9090/api/v1/write

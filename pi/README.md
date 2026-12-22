@@ -51,6 +51,14 @@ curl -s -u closet-pi:PASSWORD \
   'http://192.168.1.100:9090/api/v1/query?query=unifi_sensor_temperature_celsius' | jq .
 ```
 
+## WAS-110 fiber module
+
+`was110-exporter` reads the 8311 firmware's JSON page at `192.168.11.1` (no login)
+and feeds job `was110`: `was110_up`, processor/optics temperature, optical power
+and `was110_ploam_state` (11 = no signal, 51 = connected). Dashboard: "WAS-110
+Fiber Module". The Pi needs a route to `192.168.11.0/24` through the gateway.
+After changing `vmagent-scrape.yml`, run `docker compose restart vmagent`.
+
 ## Updating
 
 ```bash

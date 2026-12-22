@@ -16,3 +16,9 @@ scrape_configs:
       - targets: ['unpoller:9130']
         labels:
           instance: dream-wall
+  - job_name: was110
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['was110-exporter:9689']
+        labels:
+          instance: was-110
