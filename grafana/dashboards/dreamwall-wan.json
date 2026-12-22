@@ -353,7 +353,7 @@
       "id": 10,
       "type": "timeseries",
       "title": "Dream Wall ping to 1.1.1.1, per WAN",
-      "description": "UniFi WAN monitor (ICMP to 1.1.1.1) per WAN group. A flat line that disappears = monitor stopped getting replies.",
+      "description": "UniFi WAN monitor (ICMP to 1.1.1.1) per WAN group. A flat line that disappears = monitor stopped getting replies. Log scale, 4 to 128 ms: each gridline is double the one below. Spikes above 128 ms run off the top; the legend Max shows their real size.",
       "gridPos": {
         "x": 0,
         "y": 9,
@@ -377,19 +377,24 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "min": 0,
+          "min": 4,
           "unit": "ms",
           "custom": {
             "drawStyle": "line",
             "lineInterpolation": "linear",
             "lineWidth": 2,
-            "fillOpacity": 10,
+            "fillOpacity": 0,
             "spanNulls": false,
             "showPoints": "never",
             "stacking": {
               "mode": "none"
+            },
+            "scaleDistribution": {
+              "type": "log",
+              "log": 2
             }
-          }
+          },
+          "max": 128
         },
         "overrides": [
           {
@@ -550,7 +555,7 @@
           "placement": "right",
           "calcs": [
             "lastNotNull",
-            "mean",
+            "median",
             "max"
           ]
         },
