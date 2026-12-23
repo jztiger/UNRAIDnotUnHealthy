@@ -46,6 +46,17 @@ services:
       - ./was110_exporter.py:/app/was110_exporter.py:ro
     # No ports: published — only the sibling vmagent needs it.
 
+  # Status of the Dream Wall RPS check (dreamwall-rps-check.sh, run by cron).
+  # Serves only the metrics folder; the check's SSH key is not mounted.
+  dreamwall-rps-metrics:
+    image: python:3-slim
+    container_name: dreamwall-rps-metrics
+    restart: unless-stopped
+    command: ["python3", "-m", "http.server", "9690", "--directory", "/metrics"]
+    volumes:
+      - ${HOME}/dreamwall-rps/metrics:/metrics:ro
+    # No ports: published — only the sibling vmagent needs it.
+
   vmagent:
     image: victoriametrics/vmagent:v1.115.0   # multi-arch (arm64/armhf)
     container_name: closet-vmagent
@@ -54,6 +65,7 @@ services:
       - unifi-protect-exporter
       - unpoller
       - was110-exporter
+      - dreamwall-rps-metrics
     command:
       - -promscrape.config=/etc/vmagent/scrape.yml
       - -remoteWrite.url=http://192.168.1.100:9090/api/v1/write

@@ -22,3 +22,10 @@ scrape_configs:
       - targets: ['was110-exporter:9689']
         labels:
           instance: was-110
+  - job_name: dreamwall-rps
+    scrape_interval: 60s
+    metrics_path: /rps.prom
+    static_configs:
+      - targets: ['dreamwall-rps-metrics:9690']
+        labels:
+          instance: dream-wall

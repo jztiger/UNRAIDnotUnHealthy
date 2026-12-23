@@ -59,6 +59,16 @@ and `was110_ploam_state` (11 = no signal, 51 = connected). Dashboard: "WAS-110
 Fiber Module". The Pi needs a route to `192.168.11.0/24` through the gateway.
 After changing `vmagent-scrape.yml`, run `docker compose restart vmagent`.
 
+## Dream Wall RPS check
+
+RPS spreads network load over the Dream Wall's CPU cores and is lost on reboot.
+`dreamwall-rps-check.sh` turns it back on. Install it as `~/dreamwall-rps/check.sh`
+with its own key (`id_ed25519`) and pinned `known_hosts`, and run it from cron:
+`*/5 * * * * $HOME/dreamwall-rps/check.sh`. On the Dream Wall the key belongs in
+`/root/.ssh/authorized_keys2` with `restrict`, `from=` and a forced `command=`.
+It feeds job `dreamwall-rps`: `dreamwall_rps_check_ok`,
+`dreamwall_rps_check_timestamp_seconds`, `dreamwall_rps_reapplied_timestamp_seconds`.
+
 ## Updating
 
 ```bash
