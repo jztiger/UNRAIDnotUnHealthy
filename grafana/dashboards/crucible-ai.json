@@ -21,6 +21,15 @@
   "annotations": {
     "list": []
   },
+  "links": [
+    {
+      "type": "link",
+      "title": "Crucible usage",
+      "url": "/d/unhealthy-crucible-usage",
+      "icon": "dashboard",
+      "keepTime": true
+    }
+  ],
   "panels": [
     {
       "id": 1,
@@ -30,7 +39,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
       "datasource": {
@@ -44,7 +53,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sum(count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" [$__range]))",
+          "expr": "sum(count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" [$__range]))",
           "queryType": "instant",
           "legendFormat": ""
         }
@@ -74,9 +83,9 @@
       "title": "People",
       "description": "Members who made at least one lookup. Lookups from before the log noted who asked are not counted here.",
       "gridPos": {
-        "x": 5,
+        "x": 3,
         "y": 0,
-        "w": 4,
+        "w": 3,
         "h": 4
       },
       "datasource": {
@@ -90,7 +99,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "count(sum by (member) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" | member!=\"\" [$__range])))",
+          "expr": "count(sum by (member) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | member!=\"\" [$__range])))",
           "queryType": "instant",
           "legendFormat": ""
         }
@@ -117,12 +126,12 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "Failed",
-      "description": "Crucible itself could not answer.",
+      "title": "Apps",
+      "description": "Different AI apps that made at least one lookup.",
       "gridPos": {
-        "x": 9,
+        "x": 6,
         "y": 0,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
       "datasource": {
@@ -136,7 +145,53 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sum(count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" | outcome=\"error\" [$__range]))",
+          "expr": "count(sum by (app) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | app!=\"\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Failed",
+      "description": "Crucible itself could not answer.",
+      "gridPos": {
+        "x": 9,
+        "y": 0,
+        "w": 3,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sum(count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | outcome=\"error\" [$__range]))",
           "queryType": "instant",
           "legendFormat": ""
         }
@@ -177,14 +232,14 @@
       }
     },
     {
-      "id": 4,
+      "id": 5,
       "type": "stat",
       "title": "Turned away",
       "description": "Refused before any lookup: signed out, not allowed, or not a member. A few are normal while an app signs in.",
       "gridPos": {
-        "x": 14,
+        "x": 12,
         "y": 0,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
       "datasource": {
@@ -198,7 +253,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sum(count_over_time({container=\"crucible\"} |= `\"msg\":\"access refused\"` |= `\"path\":\"/mcp\"` [$__range]))",
+          "expr": "sum(count_over_time({container=\"crucible\"} |= `\"msg\":\"access refused\"` | json reason=\"reason\", path=\"path\" | path=\"/mcp\" [$__range]))",
           "queryType": "instant",
           "legendFormat": ""
         }
@@ -223,14 +278,14 @@
       }
     },
     {
-      "id": 5,
+      "id": 6,
       "type": "stat",
-      "title": "Slowest 5% take over",
-      "description": "95 in 100 lookups are faster than this.",
+      "title": "Typical time",
+      "description": "Half of all lookups are faster than this. It is the time inside Crucible, without the AI app's own thinking.",
       "gridPos": {
-        "x": 19,
+        "x": 15,
         "y": 0,
-        "w": 5,
+        "w": 3,
         "h": 4
       },
       "datasource": {
@@ -244,7 +299,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "quantile_over_time(0.95, {container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" | unwrap ms [$__range]) by ()",
+          "expr": "quantile_over_time(0.5, {container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | unwrap ms | __error__=\"\" [$__range]) by ()",
           "queryType": "instant",
           "legendFormat": ""
         }
@@ -269,7 +324,53 @@
       }
     },
     {
-      "id": 6,
+      "id": 7,
+      "type": "stat",
+      "title": "Slowest 5% take over",
+      "description": "95 in 100 lookups are faster than this.",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "quantile_over_time(0.95, {container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | unwrap ms | __error__=\"\" [$__range]) by ()",
+          "queryType": "instant",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "noValue": "-"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      }
+    },
+    {
+      "id": 8,
       "type": "timeseries",
       "title": "Lookups over time, by app",
       "description": "",
@@ -290,7 +391,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sum by (app) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" | label_format app=`{{if .app}}{{.app}}{{else}}not recorded{{end}}` [$__interval]))",
+          "expr": "sum by (app) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | label_format app=`{{if .app}}{{.app}}{{else}}not recorded{{end}}` [$__interval]))",
           "queryType": "range",
           "legendFormat": "{{app}}"
         }
@@ -501,10 +602,10 @@
       "interval": "1h"
     },
     {
-      "id": 7,
+      "id": 9,
       "type": "bargauge",
       "title": "Who asks",
-      "description": "By member number, never a name. The number is on each person's card on Crucible's admin page.",
+      "description": "The name on the person's card on Crucible's admin page. Lookups from before names were noted show a member number, or nothing.",
       "gridPos": {
         "x": 0,
         "y": 13,
@@ -522,7 +623,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sort_desc(sum by (who) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" | label_format who=`{{if .member}}Member {{.member}}{{else}}Not recorded{{end}}` [$__range])))",
+          "expr": "sort_desc(sum by (who) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | label_format who=`{{if .who}}{{.who}}{{else if .member}}Member {{.member}}{{else}}Not recorded{{end}}` [$__range])))",
           "queryType": "instant",
           "legendFormat": "{{who}}"
         }
@@ -532,6 +633,7 @@
           "unit": "short",
           "decimals": 0,
           "min": 0,
+          "noValue": "Nothing yet",
           "color": {
             "mode": "fixed",
             "fixedColor": "#338ced"
@@ -563,7 +665,7 @@
       }
     },
     {
-      "id": 8,
+      "id": 10,
       "type": "bargauge",
       "title": "What they ask for",
       "description": "The Crucible tool that was used. The question itself is never logged.",
@@ -584,7 +686,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sort_desc(sum by (tool) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" [$__range])))",
+          "expr": "sort_desc(sum by (tool) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" [$__range])))",
           "queryType": "instant",
           "legendFormat": "{{tool}}"
         }
@@ -594,6 +696,7 @@
           "unit": "short",
           "decimals": 0,
           "min": 0,
+          "noValue": "Nothing yet",
           "color": {
             "mode": "fixed",
             "fixedColor": "#338ced"
@@ -625,7 +728,7 @@
       }
     },
     {
-      "id": 9,
+      "id": 11,
       "type": "bargauge",
       "title": "How it ended",
       "description": "ok: answered. refused: the app sent something Crucible does not accept. error: Crucible could not answer.",
@@ -646,7 +749,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "sort_desc(sum by (outcome) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" [$__range])))",
+          "expr": "sort_desc(sum by (outcome) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" [$__range])))",
           "queryType": "instant",
           "legendFormat": "{{outcome}}"
         }
@@ -656,6 +759,7 @@
           "unit": "short",
           "decimals": 0,
           "min": 0,
+          "noValue": "Nothing yet",
           "color": {
             "mode": "fixed",
             "fixedColor": "#338ced"
@@ -687,13 +791,539 @@
       }
     },
     {
-      "id": 10,
+      "id": 12,
+      "type": "row",
+      "title": "Speed",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "Time per lookup",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 11
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "quantile_over_time(0.5, {container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | unwrap ms | __error__=\"\" [$__interval]) by ()",
+          "queryType": "range",
+          "legendFormat": "Typical"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "quantile_over_time(0.95, {container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | unwrap ms | __error__=\"\" [$__interval]) by ()",
+          "queryType": "range",
+          "legendFormat": "Slowest 5%"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1h"
+    },
+    {
+      "id": 14,
+      "type": "bargauge",
+      "title": "Slowest 5% of each tool take over",
+      "description": "Which tool is slow.",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 6,
+        "h": 11
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sort_desc(max by (tool) (quantile_over_time(0.95, {container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | unwrap ms | __error__=\"\" [$__range]) by (tool)))",
+          "queryType": "instant",
+          "legendFormat": "{{tool}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Nothing yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "displayName": "${__data.fields.tool}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "bargauge",
+      "title": "Largest answer, by tool",
+      "description": "Large answers are slower for the AI app to read.",
+      "gridPos": {
+        "x": 18,
+        "y": 24,
+        "w": 6,
+        "h": 11
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sort_desc(max by (tool) (max_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | bytes!=\"\" | unwrap bytes | __error__=\"\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "{{tool}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Nothing yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "displayName": "${__data.fields.tool}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Scans read in",
+      "description": "The first lookup after a new scan or a restart has to read the whole scan, so it is slower. Later ones answer from memory.",
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sum by (side) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp scan read\"` | json side=\"side\", ms=\"ms\", rows=\"rows\" [$__interval]))",
+          "queryType": "range",
+          "legendFormat": "{{side}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "barAlignment": -1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1h"
+    },
+    {
+      "id": 17,
+      "type": "bargauge",
+      "title": "Longest scan read",
+      "description": "How long that first read took.",
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sort_desc(max by (side) (max_over_time({container=\"crucible\"} |= `\"msg\":\"mcp scan read\"` | json side=\"side\", ms=\"ms\", rows=\"rows\" | unwrap ms | __error__=\"\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "{{side}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Nothing yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "displayName": "${__data.fields.side}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "bargauge",
+      "title": "Refused because of",
+      "description": "Which part of the request Crucible could not accept. Many of one kind means the tool is hard to use.",
+      "gridPos": {
+        "x": 18,
+        "y": 35,
+        "w": 6,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sort_desc(sum by (field) (count_over_time({container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | outcome=\"refused\" | label_format field=`{{if .field}}{{.field}}{{else}}not recorded{{end}}` [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "{{field}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Nothing yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "displayName": "${__data.fields.field}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Details",
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 24,
+        "h": 1
+      },
+      "collapsed": false,
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "bargauge",
+      "title": "Turned away because",
+      "description": "expired: the app's sign-in ran out. The rest are people or apps without access.",
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sort_desc(sum by (reason) (count_over_time({container=\"crucible\"} |= `\"msg\":\"access refused\"` | json reason=\"reason\", path=\"path\" | path=\"/mcp\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "{{reason}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "noValue": "Nothing yet",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#338ced"
+          },
+          "displayName": "${__data.fields.reason}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "basic",
+        "orientation": "horizontal",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
+        "reduceOptions": {
+          "values": true,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Turned away over time",
+      "description": "",
+      "gridPos": {
+        "x": 8,
+        "y": 44,
+        "w": 16,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "unhealthy-loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "unhealthy-loki"
+          },
+          "expr": "sum by (reason) (count_over_time({container=\"crucible\"} |= `\"msg\":\"access refused\"` | json reason=\"reason\", path=\"path\" | path=\"/mcp\" [$__interval]))",
+          "queryType": "range",
+          "legendFormat": "{{reason}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "barAlignment": -1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "interval": "1h"
+    },
+    {
+      "id": 22,
       "type": "logs",
       "title": "Latest lookups",
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 23,
+        "y": 52,
         "w": 24,
         "h": 9
       },
@@ -708,7 +1338,7 @@
             "type": "loki",
             "uid": "unhealthy-loki"
           },
-          "expr": "{container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", app=\"app\" | label_format who=`{{if .member}}Member {{.member}}{{else}}Not recorded{{end}}` | label_format app=`{{if .app}}{{.app}}{{else}}not recorded{{end}}` | line_format `{{.who}}  {{.app}}  {{.tool}}  {{.outcome}}  {{.ms}} ms`",
+          "expr": "{container=\"crucible\"} |= `\"msg\":\"mcp tool\"` | json tool=\"tool\", ms=\"ms\", outcome=\"outcome\", member=\"member\", who=\"who\", app=\"app\", bytes=\"bytes\", field=\"field\" | label_format who=`{{if .who}}{{.who}}{{else if .member}}Member {{.member}}{{else}}Not recorded{{end}}` | label_format app=`{{if .app}}{{.app}}{{else}}not recorded{{end}}` | line_format `{{.who}}  {{.app}}  {{.tool}}  {{.outcome}}  {{.ms}} ms`",
           "queryType": "range",
           "legendFormat": "",
           "maxLines": 200
