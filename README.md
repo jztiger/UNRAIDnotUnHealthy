@@ -189,6 +189,7 @@ For updates: click **Update** in the Docker tab any time, or run `bash scripts/d
 | **GPU**        | Util %, VRAM used, temp, power draw, encoder/decoder load              |
 | **IPMI**       | Fan RPMs, motherboard temps, voltages, PSU health                      |
 | **Logs**       | Live tail + search across Docker containers and host syslog (Loki)     |
+| **Crucible AI usage** | Lookups made by AI apps through Crucible: by app, by member number and by tool, time taken, failures. Read from the `crucible` container's log in Loki, so it reaches back as far as `LOKI_RETENTION`; empty on hosts without that container. |
 | **Sonarr & Radarr** | Library size, missing, queue, quality breakdown, health, root-folder space — drill-downs link to the *arr UIs. Requires `SONARR_API_KEY` / `RADARR_API_KEY` env. |
 | **Plex Media Analysis** | Codec, resolution, HDR/Dolby Vision, audio codec/channels/Atmos, container, bitrate distribution, top-bitrate movies, drill-down table. Reads a daily SQLite snapshot at `/var/lib/grafana/plex_data/plex_snapshot.db` (mount optional — dashboard quietly shows "no data" without it). |
 | **UPS / Power** | APC Smart-UPS output load, input/output voltage, battery charge/voltage, runtime, current, frequency, and link status. Requires an APC UPS with Modbus TCP enabled and `UPS_MODBUS_HOST` set (see **APC UPS (optional)**). |
