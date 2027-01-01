@@ -812,7 +812,7 @@
         "x": 0,
         "y": 24,
         "w": 12,
-        "h": 9
+        "h": 11
       },
       "datasource": {
         "type": "loki",
@@ -877,7 +877,7 @@
         "x": 12,
         "y": 24,
         "w": 6,
-        "h": 9
+        "h": 11
       },
       "datasource": {
         "type": "loki",
@@ -940,7 +940,7 @@
         "x": 18,
         "y": 24,
         "w": 6,
-        "h": 9
+        "h": 11
       },
       "datasource": {
         "type": "loki",
@@ -1001,7 +1001,7 @@
       "description": "The first lookup after a new scan or a restart has to read the whole scan, so it is slower. Later ones answer from memory.",
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -1061,7 +1061,7 @@
       "description": "How long that first read took.",
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 35,
         "w": 6,
         "h": 8
       },
@@ -1124,7 +1124,7 @@
       "description": "Which part of the request Crucible could not accept. Many of one kind means the tool is hard to use.",
       "gridPos": {
         "x": 18,
-        "y": 33,
+        "y": 35,
         "w": 6,
         "h": 8
       },
@@ -1186,7 +1186,7 @@
       "title": "Details",
       "gridPos": {
         "x": 0,
-        "y": 41,
+        "y": 43,
         "w": 24,
         "h": 1
       },
@@ -1200,7 +1200,7 @@
       "description": "expired: the app's sign-in ran out. The rest are people or apps without access.",
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 44,
         "w": 8,
         "h": 8
       },
@@ -1263,7 +1263,7 @@
       "description": "",
       "gridPos": {
         "x": 8,
-        "y": 42,
+        "y": 44,
         "w": 16,
         "h": 8
       },
@@ -1323,7 +1323,7 @@
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 52,
         "w": 24,
         "h": 9
       },
