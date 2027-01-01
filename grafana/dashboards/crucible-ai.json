@@ -99,7 +99,7 @@
         "defaults": {
           "unit": "short",
           "decimals": 0,
-          "noValue": "0"
+          "noValue": "-"
         },
         "overrides": []
       },
@@ -304,7 +304,7 @@
             "drawStyle": "bars",
             "fillOpacity": 80,
             "lineWidth": 0,
-            "barAlignment": 0,
+            "barAlignment": -1,
             "stacking": {
               "mode": "normal",
               "group": "A"
@@ -509,7 +509,7 @@
         "x": 0,
         "y": 13,
         "w": 8,
-        "h": 8
+        "h": 10
       },
       "datasource": {
         "type": "loki",
@@ -535,7 +535,8 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "#338ced"
-          }
+          },
+          "displayName": "${__data.fields.who}"
         },
         "overrides": []
       },
@@ -544,10 +545,20 @@
         "orientation": "horizontal",
         "showUnfilled": false,
         "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
         "reduceOptions": {
+          "values": true,
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": ""
         }
       }
     },
@@ -560,7 +571,7 @@
         "x": 8,
         "y": 13,
         "w": 8,
-        "h": 8
+        "h": 10
       },
       "datasource": {
         "type": "loki",
@@ -586,7 +597,8 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "#338ced"
-          }
+          },
+          "displayName": "${__data.fields.tool}"
         },
         "overrides": []
       },
@@ -595,10 +607,20 @@
         "orientation": "horizontal",
         "showUnfilled": false,
         "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
         "reduceOptions": {
+          "values": true,
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": ""
         }
       }
     },
@@ -611,7 +633,7 @@
         "x": 16,
         "y": 13,
         "w": 8,
-        "h": 8
+        "h": 10
       },
       "datasource": {
         "type": "loki",
@@ -637,7 +659,8 @@
           "color": {
             "mode": "fixed",
             "fixedColor": "#338ced"
-          }
+          },
+          "displayName": "${__data.fields.outcome}"
         },
         "overrides": []
       },
@@ -646,10 +669,20 @@
         "orientation": "horizontal",
         "showUnfilled": false,
         "valueMode": "text",
+        "sizing": "manual",
+        "minVizHeight": 36,
+        "maxVizHeight": 36,
+        "namePlacement": "top",
+        "text": {
+          "titleSize": 14,
+          "valueSize": 14
+        },
         "reduceOptions": {
+          "values": true,
           "calcs": [
             "lastNotNull"
-          ]
+          ],
+          "fields": ""
         }
       }
     },
@@ -660,7 +693,7 @@
       "description": "",
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 23,
         "w": 24,
         "h": 9
       },
